@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#080808" />
+  <title>zyulux</title>
+  <link rel="preload" href="assets/skye-alt.jpg" as="image" media="(min-width:701px), (orientation:landscape)" />
+  <link rel="preload" href="assets/skye-alt-portrait.jpg" as="image" media="(max-width:700px) and (orientation:portrait)" />
+  <style>
+    :root { color-scheme: dark; --ink:#080808; --paper:#f7f7f6; --muted:#89898c; --accent:#e85e3d; --ease:cubic-bezier(.76,0,.24,1); }
+    * { box-sizing:border-box; }
+    html,body { margin:0; width:100%; min-height:100%; background:var(--ink); }
+    body { overflow:hidden; font-family:Arial,Helvetica,sans-serif; -webkit-font-smoothing:antialiased; }
+    button,a { -webkit-tap-highlight-color:transparent; }
+    button:focus-visible,a:focus-visible { outline:2px solid var(--accent); outline-offset:5px; }
+
+    .stage { position:relative; width:100vw; height:100vh; height:100dvh; overflow:hidden; background:var(--ink); isolation:isolate; }
+    .landscape { position:absolute; inset:0; width:100%; height:100%; overflow:hidden; border-radius:0; transition:inset .88s var(--ease),width .88s var(--ease),height .88s var(--ease),border-radius .88s var(--ease); z-index:1; background:#181c1c; }
+    .landscape img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; object-position:50% 52%; filter:brightness(.68) contrast(1.12) saturate(.66) hue-rotate(5deg); transition:transform 1.05s var(--ease),filter .8s ease,opacity .45s ease; }
+    .landscape::after { content:""; position:absolute; inset:0; background:rgba(0,0,0,0); transition:background .8s ease,opacity .8s ease; pointer-events:none; }
+    .stage.is-open .landscape { inset:10px auto 10px 10px; width:calc(73.05% - 10px); height:calc(100% - 20px); border-radius:8px; }
+    .stage.is-open .landscape img { transform:scale(1.055); filter:brightness(.64) contrast(1.12) saturate(.62) hue-rotate(5deg); }
+    .stage.is-open .landscape::after { background:rgba(0,0,0,.31); }
+
+    .menu-toggle { position:fixed; z-index:5; top:16px; right:16px; border:0; background:var(--paper); color:#111; height:30px; width:68px; padding:0 11px; border-radius:30px; display:flex; align-items:center; justify-content:center; gap:7px; cursor:pointer; font:500 11px/1 Arial,Helvetica,sans-serif; transition:width .5s var(--ease),padding .5s var(--ease),gap .5s var(--ease),transform .25s ease; }
+    .menu-toggle:hover { transform:scale(1.055); }
+    .menu-toggle .label { display:block; white-space:nowrap; max-width:37px; overflow:hidden; opacity:1; transition:max-width .3s ease,opacity .15s ease; }
+    .menu-toggle .mark { position:relative; width:10px; height:10px; display:block; flex:none; }
+    .menu-toggle .mark::before,.menu-toggle .mark::after { content:""; position:absolute; background:#111; border-radius:1px; left:0; top:4.5px; width:10px; height:1px; transition:transform .45s var(--ease); }
+    .menu-toggle .mark::after { transform:rotate(90deg); }
+    .stage.is-open .menu-toggle { width:30px; padding:0 10px; gap:0; }
+    .stage.is-open .menu-toggle .label { max-width:0; opacity:0; }
+    .stage.is-open .menu-toggle .mark::before { transform:rotate(45deg); }
+    .stage.is-open .menu-toggle .mark::after { transform:rotate(-45deg); }
+
+    .navigation { position:absolute; z-index:2; top:20%; left:75.15%; right:1.5%; color:#f5f4f2; visibility:hidden; opacity:0; transform:translateY(13px); transition:opacity .42s ease,transform .65s var(--ease),visibility 0s linear .65s; }
+    .stage.is-open .navigation { visibility:visible; opacity:1; transform:translateY(0); transition:opacity .5s ease .23s,transform .7s var(--ease) .12s,visibility 0s; }
+    .nav-list { display:flex; flex-direction:column; align-items:flex-start; }
+    .nav-link { position:relative; display:block; width:max-content; max-width:100%; color:#f2f2f0; cursor:default; user-select:none; -webkit-user-select:none; font:400 clamp(27px,3.05vw,38px)/1.3 Georgia,'Times New Roman',serif; letter-spacing:-.052em; transition:color .24s ease,transform .42s var(--ease); }
+    .nav-link::before { content:""; position:absolute; left:0; top:53%; width:13px; height:1px; background:var(--accent); transform:translateX(-6px) scaleX(0); transform-origin:left; opacity:0; transition:transform .35s var(--ease),opacity .25s ease; }
+    @media (hover:hover) {
+      .nav-link:hover { color:var(--accent); transform:translateX(22px); }
+      .nav-link:hover::before { transform:translateX(-22px) scaleX(1); opacity:1; }
+    }
+    .elsewhere { border-top:1px solid #191919; margin-top:20px; padding-top:16px; display:flex; flex-direction:column; gap:12px; }
+    .elsewhere a { width:max-content; color:var(--muted); text-decoration:none; font:400 11px/1.2 Arial,Helvetica,sans-serif; letter-spacing:.04em; transition:color .2s ease; }
+    .elsewhere a:hover { color:var(--accent); }
+
+    @media (max-width:700px) {
+      /* Phone: the photograph stays full-bleed and recedes; the menu sits over it, low and to the left. */
+      .landscape img { object-position:50% 50%; }
+      .stage.is-open .landscape { inset:0; width:100%; height:100%; border-radius:0; }
+      .stage.is-open .landscape img { transform:scale(1.07); filter:brightness(.5) contrast(1.1) saturate(.55) hue-rotate(5deg); }
+      .stage.is-open .landscape::after { background:linear-gradient(180deg,rgba(0,0,0,.18) 0%,rgba(0,0,0,.28) 42%,rgba(0,0,0,.78) 100%); }
+      .menu-toggle { top:max(16px,calc(env(safe-area-inset-top) + 10px)); right:max(16px,calc(env(safe-area-inset-right) + 12px)); }
+      .menu-toggle::before { content:""; position:absolute; inset:-9px; }
+      .navigation { top:auto; bottom:calc(max(28px,env(safe-area-inset-bottom)) + 9svh); left:max(30px,calc(env(safe-area-inset-left) + 22px)); right:30px; transform:translateY(18px); }
+      .nav-link { font-size:clamp(40px,11.4vw,50px); line-height:1.08; padding:4px 0; transition:color .2s ease; }
+      .nav-link:active { color:var(--accent); }
+      .elsewhere { border-top-color:rgba(255,255,255,.1); margin-top:26px; padding-top:8px; flex-direction:row; gap:26px; }
+      .elsewhere a { padding:12px 0; font-size:11px; }
+      .elsewhere a:active { color:var(--accent); }
+    }
+    @media (max-height:540px) and (min-width:701px) { .navigation { top:15%; } .nav-link{font-size:30px;line-height:1.15;} .elsewhere{margin-top:12px;padding-top:12px;gap:7px;} }
+    @media (prefers-reduced-motion:reduce) { *,*::before,*::after { transition-duration:.01ms!important; animation-duration:.01ms!important; } }
+  </style>
+</head>
+<body>
+  <main class="stage" id="stage">
+    <div class="landscape" id="landscape" aria-hidden="true">
+      <picture>
+        <source media="(max-width:700px) and (orientation:portrait)" srcset="assets/skye-alt-portrait.jpg" />
+        <img src="assets/skye-alt.jpg" alt="" />
+      </picture>
+    </div>
+    <nav class="navigation" id="navigation" aria-label="Menu" inert>
+      <div class="nav-list">
+        <span class="nav-link">Frames</span>
+        <span class="nav-link">About</span>
+        <span class="nav-link">Contact</span>
+      </div>
+      <div class="elsewhere">
+        <a href="https://ce.zyulux.com/" target="_blank" rel="noopener">CE</a>
+        <a href="https://cj.zyulux.com/" target="_blank" rel="noopener">CJ</a>
+      </div>
+    </nav>
+    <button class="menu-toggle" id="menuToggle" type="button" aria-expanded="false" aria-controls="navigation" aria-label="Open menu">
+      <span class="label">Menu</span><span class="mark" aria-hidden="true"></span>
+    </button>
+  </main>
+  <script>
+    const stage=document.getElementById('stage');
+    const toggle=document.getElementById('menuToggle');
+    const nav=document.getElementById('navigation');
+    const landscape=document.getElementById('landscape');
+    let menuOpen=false;
+    function setMenu(open){
+      menuOpen=open; stage.classList.toggle('is-open',open); toggle.setAttribute('aria-expanded',String(open)); toggle.setAttribute('aria-label',open?'Close menu':'Open menu'); nav.inert=!open;
+    }
+    toggle.addEventListener('click',()=>setMenu(!menuOpen));
+    landscape.addEventListener('click',()=>{ if(menuOpen && window.matchMedia('(min-width:701px)').matches) setMenu(false); });
+    document.addEventListener('keydown',event=>{if(event.key==='Escape'&&menuOpen){setMenu(false);toggle.focus();}});
+  </script>
+</body>
+</html>
