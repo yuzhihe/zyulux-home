@@ -15,13 +15,13 @@
     button,a { -webkit-tap-highlight-color:transparent; }
     button:focus-visible,a:focus-visible { outline:2px solid var(--accent); outline-offset:5px; }
 
-    .stage { position:relative; width:100vw; height:100vh; height:100dvh; overflow:hidden; background:var(--ink); isolation:isolate; }
+    .stage { --card-x:10px; --card-y:10px; --card-width:calc(73.05% - 10px); --card-height:calc(100% - 20px); position:relative; width:100vw; height:100vh; height:100dvh; overflow:hidden; background:var(--ink); isolation:isolate; }
     .landscape { position:absolute; inset:0; width:100%; height:100%; overflow:hidden; border-radius:0; transition:inset .88s var(--ease),width .88s var(--ease),height .88s var(--ease),border-radius .88s var(--ease); z-index:1; background:#181c1c; }
     .landscape img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; object-position:50% 52%; filter:brightness(.68) contrast(1.12) saturate(.66) hue-rotate(5deg); transition:transform 1.05s var(--ease),filter .8s ease,opacity .45s ease; }
-    .landscape::after { content:""; position:absolute; inset:0; background:rgba(0,0,0,0); transition:background .8s ease,opacity .8s ease; pointer-events:none; }
-    .stage.is-open .landscape { inset:10px auto 10px 10px; width:calc(73.05% - 10px); height:calc(100% - 20px); border-radius:8px; }
+    .landscape::after { content:""; position:absolute; inset:0; background:#000; opacity:0; transition:opacity .8s ease; pointer-events:none; }
+    .stage.is-open .landscape { inset:var(--card-y) auto auto var(--card-x); width:var(--card-width); height:var(--card-height); border-radius:8px; }
     .stage.is-open .landscape img { transform:scale(1.055); filter:brightness(.64) contrast(1.12) saturate(.62) hue-rotate(5deg); }
-    .stage.is-open .landscape::after { background:rgba(0,0,0,.31); }
+    .stage.is-open .landscape::after { opacity:.31; }
 
     .menu-toggle { position:fixed; z-index:5; top:16px; right:16px; border:0; background:var(--paper); color:#111; height:30px; width:68px; padding:0 11px; border-radius:30px; display:flex; align-items:center; justify-content:center; gap:7px; cursor:pointer; font:500 11px/1 Arial,Helvetica,sans-serif; transition:width .5s var(--ease),padding .5s var(--ease),gap .5s var(--ease),transform .25s ease; }
     .menu-toggle:hover { transform:scale(1.055); }
@@ -49,9 +49,8 @@
 
     @media (max-width:700px) {
       /* Phone: same motion as desktop (photo shrinks into a rounded card, menu fades up after it); stacked vertically, card above, menu below. */
-      .stage { --card-bottom:59%; }
+      .stage { --card-bottom:59%; --card-y:max(10px,env(safe-area-inset-top)); --card-width:calc(100% - 20px); --card-height:calc(var(--card-bottom) - max(10px,env(safe-area-inset-top))); }
       .landscape img { object-position:50% 50%; }
-      .stage.is-open .landscape { inset:max(10px,env(safe-area-inset-top)) 10px auto 10px; width:calc(100% - 20px); height:calc(var(--card-bottom) - max(10px,env(safe-area-inset-top))); border-radius:8px; }
       .menu-toggle { top:max(16px,calc(env(safe-area-inset-top) + 10px)); right:max(16px,calc(env(safe-area-inset-right) + 12px)); }
       .menu-toggle::before { content:""; position:absolute; inset:-9px; }
       .navigation { top:var(--card-bottom); bottom:0; left:max(28px,calc(env(safe-area-inset-left) + 18px)); right:28px; display:flex; flex-direction:column; justify-content:center; padding:2.2svh 0 calc(5.5svh + env(safe-area-inset-bottom)); }
@@ -62,6 +61,9 @@
       .elsewhere a:active { color:var(--accent); }
     }
     @media (max-height:540px) and (min-width:701px) { .navigation { top:15%; } .nav-link{font-size:30px;line-height:1.15;} .elsewhere{margin-top:12px;padding-top:12px;gap:7px;} }
+    .motion-metrics { position:absolute; left:var(--card-x); top:var(--card-y); width:var(--card-width); height:var(--card-height); visibility:hidden; pointer-events:none; contain:strict; }
+    .stage.motion-ready .landscape { inset:0; width:100%; height:100%; border-radius:0; transition:none; }
+    .stage.motion-ready .landscape img { inset:0 auto auto 0; object-fit:fill; transform-origin:0 0; transition:filter .8s ease,opacity .45s ease; }
     @media (prefers-reduced-motion:reduce) { *,*::before,*::after { transition-duration:.01ms!important; animation-duration:.01ms!important; } }
   </style>
 </head>
@@ -94,8 +96,158 @@
     const nav=document.getElementById('navigation');
     const landscape=document.getElementById('landscape');
     let menuOpen=false;
+    let motion=null,prepareTimer=0,lastToggle=-Infinity;
+    const image=landscape.querySelector('img');
+    const reducedMotion=window.matchMedia('(prefers-reduced-motion:reduce)');
+    // Keep cover geometry separate from layout: only transforms and the rounded
+    // clipping window change during a menu transition. Native CSS remains the fallback.
+    function createLandscapeMotion(stage, landscape, image, initialOpen) {
+      if (!image.naturalWidth || !image.animate || !window.ResizeObserver ||
+          !CSS.supports('clip-path', 'inset(0px round 8px)')) return null;
+
+      const metrics=document.createElement('div');
+      metrics.className='motion-metrics';
+      metrics.setAttribute('aria-hidden','true');
+      stage.append(metrics);
+      const ease=x=>{
+        if(x<=0 || x>=1) return Math.max(0,Math.min(1,x));
+        let lo=0,hi=1,t=x;
+        for(let i=0;i<24;i++) {
+          t=(lo+hi)/2;
+          const v=3*(1-t)*(1-t)*t*.76+3*(1-t)*t*t*.24+t*t*t;
+          if(v<x) lo=t; else hi=t;
+        }
+        return 3*(1-t)*t*t+t*t*t;
+      };
+      const clock=()=>animations.length ? anchorTime+Number(animations[0].currentTime ?? 0) :
+        document.timeline.currentTime ?? performance.now();
+      const settled=value=>({from:value,to:value,start:0,duration:0,factor:1,reversingStart:value});
+      const valueAt=(track,time)=>track.duration ?
+        track.from+(track.to-track.from)*ease((time-track.start)/track.duration) : track.to;
+      const retarget=(track,target,duration,time)=>{
+        const value=valueAt(track,time);
+        if(Math.abs(value-target)<1e-9) return settled(target);
+        // Match CSS transition reversal shortening, including repeated reversals.
+        const running=time<track.start+track.duration;
+        const factor=running && target===track.reversingStart ?
+          Math.min(1,Math.abs(ease((time-track.start)/track.duration)*track.factor+1-track.factor)) : 1;
+        return {from:value,to:target,start:time,duration:duration*factor,factor,
+          reversingStart:running && target===track.reversingStart ? track.to : value};
+      };
+      let geometry=settled(Number(initialOpen)),zoom=settled(Number(initialOpen));
+      let bounds,animations=[],anchorTime=0,generation=0,destroyed=false;
+      const cancel=()=>{
+        generation++;
+        animations.forEach(animation=>animation.cancel());
+        animations=[];
+      };
+      const sample=time=>{
+        const g=valueAt(geometry,time),z=1+.055*valueAt(zoom,time);
+        const {width:W,height:H,x:X,y:Y,cardWidth:CW,cardHeight:CH,iw,ih,py}=bounds;
+        const x=X*g,y=Y*g,w=W+(CW-W)*g,h=H+(CH-H)*g;
+        const scale=Math.max(w/iw,h/ih)*z;
+        const tx=x+w/2-scale*iw/2;
+        const ty=y+(1-z)*h/2+z*py*(h-Math.max(w/iw,h/ih)*ih);
+        return {scale,tx,ty,top:y,right:Math.max(0,W-x-w),bottom:Math.max(0,H-y-h),left:x,radius:8*g};
+      };
+      const matrix=s=>`matrix(${s.scale},0,0,${s.scale},${s.tx},${s.ty})`;
+      const clip=s=>`inset(${s.top}px ${s.right}px ${s.bottom}px ${s.left}px round ${s.radius}px)`;
+      const vector=s=>[s.tx,s.ty,s.scale*bounds.iw,s.scale*bounds.ih,s.top,s.right,s.bottom,s.left,s.radius];
+      const frames=(time,duration)=>{
+        const tolerance=.025/Math.max(1,window.devicePixelRatio || 1);
+        const points=[{time:0,state:sample(time)}];
+        const split=(a,b,sa,sb,depth)=>{
+          const va=vector(sa),vb=vector(sb);
+          let error=0;
+          for(const f of [.25,.5,.75]) {
+            const actual=vector(sample(time+a+(b-a)*f));
+            for(let i=0;i<actual.length;i++) error=Math.max(error,Math.abs(actual[i]-(va[i]+(vb[i]-va[i])*f)));
+          }
+          if(error>tolerance && depth<14) {
+            const m=(a+b)/2,sm=sample(time+m);
+            split(a,m,sa,sm,depth+1);split(m,b,sm,sb,depth+1);
+          } else points.push({time:b,state:sb});
+        };
+        // Include both completion times so one motion cannot smear the other's endpoint.
+        const stops=[0,geometry.start+geometry.duration-time,zoom.start+zoom.duration-time,duration]
+          .filter(t=>t>=0 && t<=duration).sort((a,b)=>a-b);
+        for(let i=1;i<stops.length;i++) if(stops[i]>stops[i-1])
+          split(stops[i-1],stops[i],sample(time+stops[i-1]),sample(time+stops[i]),0);
+        return points;
+      };
+      const render=time=>{
+        cancel();
+        const duration=Math.max(0,geometry.start+geometry.duration-time,zoom.start+zoom.duration-time);
+        const end=sample(time+duration);
+        image.style.transform=matrix(end);
+        landscape.style.clipPath=clip(end);
+        if(duration<.5) return;
+        const points=frames(time,duration),id=generation;
+        anchorTime=time;
+        animations=[
+          image.animate(points.map(p=>({offset:p.time/duration,transform:matrix(p.state)})),{duration,easing:'linear'}),
+          landscape.animate(points.map(p=>({offset:p.time/duration,clipPath:clip(p.state)})),{duration,easing:'linear'})
+        ];
+        // Let the browser resolve the playback start alongside native CSS
+        // transitions. Use actual playback time when interrupted or resized.
+        animations[0].onfinish=()=>{
+          if(id!==generation) return;
+          geometry=settled(geometry.to);zoom=settled(zoom.to);cancel();
+        };
+      };
+      const measure=()=>{
+        if(destroyed) return;
+        const full=stage.getBoundingClientRect(),card=metrics.getBoundingClientRect();
+        const next={width:full.width,height:full.height,x:card.left-full.left,y:card.top-full.top,
+          cardWidth:card.width,cardHeight:card.height,iw:image.naturalWidth,ih:image.naturalHeight,
+          py:full.width<=700 ? .5 : .52};
+        if(!next.iw || !next.ih || !next.width || !next.height) return;
+        if(bounds && Object.keys(next).every(key=>next[key]===bounds[key])) return;
+        bounds=next;
+        image.style.width=`${bounds.iw}px`;image.style.height=`${bounds.ih}px`;
+        render(clock());
+      };
+      stage.classList.add('motion-ready');
+      measure();
+      const observer=new ResizeObserver(measure);
+      observer.observe(stage);
+      image.addEventListener('load',measure);
+      return {
+        setOpen(open) {
+          if(destroyed) return;
+          const time=clock(),target=Number(open);
+          geometry=retarget(geometry,target,880,time);
+          zoom=retarget(zoom,target,1050,time);
+          render(time);
+        },
+        destroy() {
+          destroyed=true;cancel();observer.disconnect();image.removeEventListener('load',measure);
+          stage.classList.remove('motion-ready');metrics.remove();
+          landscape.style.removeProperty('clip-path');
+          for(const property of ['width','height','transform']) image.style.removeProperty(property);
+        }
+      };
+    }
+
+    function prepareMotion(){
+      clearTimeout(prepareTimer);
+      if(motion || reducedMotion.matches || !image.naturalWidth) return;
+      // If loading finishes during a native fallback transition, let it finish.
+      const remaining=1100-(performance.now()-lastToggle);
+      if(remaining>0){prepareTimer=setTimeout(prepareMotion,remaining);return;}
+      motion=createLandscapeMotion(stage,landscape,image,menuOpen);
+    }
+    image.addEventListener('load',prepareMotion);
+    if(image.complete) prepareMotion();
+    reducedMotion.addEventListener('change',()=>{
+      motion?.destroy();motion=null;prepareMotion();
+    });
     function setMenu(open){
+      if(menuOpen===open) return;
+      lastToggle=performance.now();
       menuOpen=open; stage.classList.toggle('is-open',open); toggle.setAttribute('aria-expanded',String(open)); toggle.setAttribute('aria-label',open?'Close menu':'Open menu'); nav.inert=!open;
+      motion?.setOpen(open);
+      if(!motion) prepareMotion();
     }
     toggle.addEventListener('click',()=>setMenu(!menuOpen));
     landscape.addEventListener('click',()=>{ if(menuOpen && window.matchMedia('(min-width:701px)').matches) setMenu(false); });
@@ -103,3 +255,4 @@
   </script>
 </body>
 </html>
+
