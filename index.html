@@ -48,17 +48,16 @@
     .elsewhere a:hover { color:var(--accent); }
 
     @media (max-width:700px) {
-      /* Phone: the photograph stays full-bleed and recedes; the menu sits over it, low and to the left. */
+      /* Phone: same motion as desktop (photo shrinks into a rounded card, menu fades up after it); stacked vertically, card above, menu below. */
+      .stage { --card-bottom:59%; }
       .landscape img { object-position:50% 50%; }
-      .stage.is-open .landscape { inset:0; width:100%; height:100%; border-radius:0; }
-      .stage.is-open .landscape img { transform:scale(1.07); filter:brightness(.5) contrast(1.1) saturate(.55) hue-rotate(5deg); }
-      .stage.is-open .landscape::after { background:linear-gradient(180deg,rgba(0,0,0,.18) 0%,rgba(0,0,0,.28) 42%,rgba(0,0,0,.78) 100%); }
+      .stage.is-open .landscape { inset:max(10px,env(safe-area-inset-top)) 10px auto 10px; width:calc(100% - 20px); height:calc(var(--card-bottom) - max(10px,env(safe-area-inset-top))); border-radius:8px; }
       .menu-toggle { top:max(16px,calc(env(safe-area-inset-top) + 10px)); right:max(16px,calc(env(safe-area-inset-right) + 12px)); }
       .menu-toggle::before { content:""; position:absolute; inset:-9px; }
-      .navigation { top:auto; bottom:calc(max(28px,env(safe-area-inset-bottom)) + 9svh); left:max(30px,calc(env(safe-area-inset-left) + 22px)); right:30px; transform:translateY(18px); }
-      .nav-link { font-size:clamp(40px,11.4vw,50px); line-height:1.08; padding:4px 0; transition:color .2s ease; }
+      .navigation { top:var(--card-bottom); bottom:0; left:max(28px,calc(env(safe-area-inset-left) + 18px)); right:28px; display:flex; flex-direction:column; justify-content:center; padding:2.2svh 0 calc(5.5svh + env(safe-area-inset-bottom)); }
+      .nav-link { font-size:clamp(30px,min(10.4vw,5.6svh),44px); line-height:1.1; padding:3px 0; transition:color .2s ease; }
       .nav-link:active { color:var(--accent); }
-      .elsewhere { border-top-color:rgba(255,255,255,.1); margin-top:26px; padding-top:8px; flex-direction:row; gap:26px; }
+      .elsewhere { border-top-color:rgba(255,255,255,.1); margin-top:clamp(14px,2.6svh,24px); padding-top:4px; flex-direction:row; gap:26px; }
       .elsewhere a { padding:12px 0; font-size:11px; }
       .elsewhere a:active { color:var(--accent); }
     }
