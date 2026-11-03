@@ -23,9 +23,9 @@
     .stage.is-open .landscape img { transform:scale(1.055); filter:brightness(.64) contrast(1.12) saturate(.62) hue-rotate(5deg); }
     .stage.is-open .landscape::after { opacity:.31; }
 
-    .menu-toggle { position:fixed; z-index:5; top:16px; right:16px; border:0; background:var(--paper); color:#111; height:30px; width:68px; padding:0 11px; border-radius:30px; display:flex; align-items:center; justify-content:center; gap:7px; cursor:pointer; font:500 11px/1 Arial,Helvetica,sans-serif; transition:width .5s var(--ease),padding .5s var(--ease),gap .5s var(--ease),transform .25s ease; }
+    .menu-toggle { position:fixed; z-index:5; top:16px; right:16px; border:0; background:var(--paper); color:#111; height:30px; width:82px; padding:0 11px; border-radius:30px; display:flex; align-items:center; justify-content:center; gap:7px; cursor:pointer; font:500 11px/1 Arial,Helvetica,sans-serif; transition:width .5s var(--ease),padding .5s var(--ease),gap .5s var(--ease),transform .25s ease; }
     .menu-toggle:hover { transform:scale(1.055); }
-    .menu-toggle .label { display:block; white-space:nowrap; max-width:37px; overflow:hidden; opacity:1; transition:max-width .3s ease,opacity .15s ease; }
+    .menu-toggle .label { display:block; white-space:nowrap; max-width:44px; overflow:hidden; opacity:1; transition:max-width .3s ease,opacity .15s ease; }
     .menu-toggle .mark { position:relative; width:10px; height:10px; display:block; flex:none; }
     .menu-toggle .mark::before,.menu-toggle .mark::after { content:""; position:absolute; background:#111; border-radius:1px; left:0; top:4.5px; width:10px; height:1px; transition:transform .45s var(--ease); }
     .menu-toggle .mark::after { transform:rotate(90deg); }
@@ -86,8 +86,8 @@
         <a href="https://cj.zyulux.com/" target="_blank" rel="noopener">CJ</a>
       </div>
     </nav>
-    <button class="menu-toggle" id="menuToggle" type="button" aria-expanded="false" aria-controls="navigation" aria-label="Open menu">
-      <span class="label">Menu</span><span class="mark" aria-hidden="true"></span>
+    <button class="menu-toggle" id="menuToggle" type="button" aria-expanded="false" aria-controls="navigation" aria-label="Explore">
+      <span class="label">Explore</span><span class="mark" aria-hidden="true"></span>
     </button>
   </main>
   <script>
@@ -245,7 +245,7 @@
     function setMenu(open){
       if(menuOpen===open) return;
       lastToggle=performance.now();
-      menuOpen=open; stage.classList.toggle('is-open',open); toggle.setAttribute('aria-expanded',String(open)); toggle.setAttribute('aria-label',open?'Close menu':'Open menu'); nav.inert=!open;
+      menuOpen=open; stage.classList.toggle('is-open',open); toggle.setAttribute('aria-expanded',String(open)); toggle.setAttribute('aria-label',open?'Close menu':'Explore'); nav.inert=!open;
       motion?.setOpen(open);
       if(!motion) prepareMotion();
     }
