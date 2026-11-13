@@ -8,14 +8,14 @@
   <link rel="preload" href="assets/skye-alt.jpg" as="image" media="(min-width:701px), (orientation:landscape)" />
   <link rel="preload" href="assets/skye-alt-portrait.jpg" as="image" media="(max-width:700px) and (orientation:portrait)" />
   <style>
-    :root { color-scheme: dark; --ink:#080808; --paper:#f7f7f6; --muted:#89898c; --accent:#e85e3d; --ease:cubic-bezier(.76,0,.24,1); }
+    :root { color-scheme: dark; --ink:#080808; --paper:#f7f7f6; --accent:#e85e3d; --ease:cubic-bezier(.76,0,.24,1); }
     * { box-sizing:border-box; }
     html,body { margin:0; width:100%; min-height:100%; background:var(--ink); }
     body { overflow:hidden; font-family:Arial,Helvetica,sans-serif; -webkit-font-smoothing:antialiased; }
     button,a { -webkit-tap-highlight-color:transparent; }
     button:focus-visible,a:focus-visible { outline:2px solid var(--accent); outline-offset:5px; }
 
-    .stage { --card-x:10px; --card-y:10px; --card-width:calc(73.05% - 10px); --card-height:calc(100% - 20px); position:relative; width:100vw; height:100vh; height:100dvh; overflow:hidden; background:var(--ink); isolation:isolate; }
+    .stage { --card-x:10px; --card-y:10px; --card-width:calc(73.05% - 10px); --card-height:calc(100% - 20px); --project-row:44px; --project-margin:11px; --project-padding:9px; position:relative; width:100vw; height:100vh; height:100dvh; overflow:hidden; background:var(--ink); isolation:isolate; }
     .landscape { position:absolute; inset:0; width:100%; height:100%; overflow:hidden; border-radius:0; transition:inset .88s var(--ease),width .88s var(--ease),height .88s var(--ease),border-radius .88s var(--ease); z-index:1; background:#181c1c; }
     .landscape img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; object-position:50% 52%; filter:brightness(.68) contrast(1.12) saturate(.66) hue-rotate(5deg); transition:transform 1.05s var(--ease),filter .8s ease,opacity .45s ease; }
     .landscape::after { content:""; position:absolute; inset:0; background:#000; opacity:0; transition:opacity .8s ease; pointer-events:none; }
@@ -43,24 +43,41 @@
       .nav-link:hover { color:var(--accent); transform:translateX(22px); }
       .nav-link:hover::before { transform:translateX(-22px) scaleX(1); opacity:1; }
     }
-    .elsewhere { border-top:1px solid #191919; margin-top:20px; padding-top:16px; display:flex; flex-direction:column; gap:12px; }
-    .elsewhere a { width:max-content; color:var(--muted); text-decoration:none; font:400 11px/1.2 Arial,Helvetica,sans-serif; letter-spacing:.04em; transition:color .2s ease; }
-    .elsewhere a:hover { color:var(--accent); }
+    .elsewhere { --poster-height:34px; border-top:1px solid #191919; margin-top:var(--project-margin); padding-top:var(--project-padding); display:grid; justify-items:start; }
+    .project-link { display:flex; align-items:center; width:83px; min-height:var(--project-row); border-radius:3px; }
+    .project-link img { display:block; width:auto; height:var(--poster-height); border-radius:2px; transition:filter .24s ease,transform .42s var(--ease); }
+    .project-link:focus-visible { outline-offset:-2px; }
+    .project-link:active img { filter:brightness(1.17); }
+    @media (hover:hover) {
+      .project-link:hover img { filter:brightness(1.13); transform:translateX(8px); }
+    }
 
     @media (max-width:700px) {
       /* Phone: same motion as desktop (photo shrinks into a rounded card, menu fades up after it); stacked vertically, card above, menu below. */
-      .stage { --card-bottom:59%; --card-y:max(10px,env(safe-area-inset-top)); --card-width:calc(100% - 20px); --card-height:calc(var(--card-bottom) - max(10px,env(safe-area-inset-top))); }
+      .stage {
+        --menu-font:clamp(30px,min(10.4vw,5.6svh),44px);
+        --menu-line:1.1;
+        --menu-link-padding:3px;
+        --menu-pad-top:clamp(8px,1.2svh,18px);
+        --menu-pad-bottom:calc(clamp(12px,2svh,28px) + env(safe-area-inset-bottom));
+        --project-margin:10px;
+        --project-padding:6px;
+        --menu-text-height:calc(3 * (var(--menu-font) * var(--menu-line) + 2 * var(--menu-link-padding)));
+        --menu-project-height:calc(var(--project-margin) + 1px + var(--project-padding) + 2 * var(--project-row));
+        --menu-height:calc(var(--menu-text-height) + var(--menu-project-height) + var(--menu-pad-top) + var(--menu-pad-bottom));
+        --card-bottom:clamp(110px,calc(100% - var(--menu-height)),59%);
+        --card-y:max(10px,env(safe-area-inset-top)); --card-width:calc(100% - 20px); --card-height:calc(var(--card-bottom) - var(--card-y));
+      }
       .landscape img { object-position:50% 50%; }
       .menu-toggle { top:max(16px,calc(env(safe-area-inset-top) + 10px)); right:max(16px,calc(env(safe-area-inset-right) + 12px)); }
       .menu-toggle::before { content:""; position:absolute; inset:-9px; }
-      .navigation { top:var(--card-bottom); bottom:0; left:max(28px,calc(env(safe-area-inset-left) + 18px)); right:28px; display:flex; flex-direction:column; justify-content:center; padding:2.2svh 0 calc(5.5svh + env(safe-area-inset-bottom)); }
-      .nav-link { font-size:clamp(30px,min(10.4vw,5.6svh),44px); line-height:1.1; padding:3px 0; transition:color .2s ease; }
+      .navigation { top:var(--card-bottom); bottom:0; left:max(28px,calc(env(safe-area-inset-left) + 18px)); right:28px; display:flex; flex-direction:column; justify-content:safe center; overflow-y:auto; padding:var(--menu-pad-top) 0 var(--menu-pad-bottom); }
+      .navigation > * { flex-shrink:0; }
+      .nav-link { font-size:var(--menu-font); line-height:var(--menu-line); padding:var(--menu-link-padding) 0; transition:color .2s ease; }
       .nav-link:active { color:var(--accent); }
-      .elsewhere { border-top-color:rgba(255,255,255,.1); margin-top:clamp(14px,2.6svh,24px); padding-top:4px; flex-direction:row; gap:26px; }
-      .elsewhere a { padding:12px 0; font-size:11px; }
-      .elsewhere a:active { color:var(--accent); }
+      .elsewhere { --poster-height:38px; border-top-color:rgba(255,255,255,.1); }
     }
-    @media (max-height:540px) and (min-width:701px) { .navigation { top:15%; } .nav-link{font-size:30px;line-height:1.15;} .elsewhere{margin-top:12px;padding-top:12px;gap:7px;} }
+    @media (max-height:540px) and (min-width:701px) { .navigation { top:15%; bottom:0; overflow-y:auto; } .nav-link{font-size:30px;line-height:1.15;} }
     .motion-metrics { position:absolute; left:var(--card-x); top:var(--card-y); width:var(--card-width); height:var(--card-height); visibility:hidden; pointer-events:none; contain:strict; }
     .stage.motion-ready .landscape { inset:0; width:100%; height:100%; border-radius:0; transition:none; }
     .stage.motion-ready .landscape img { inset:0 auto auto 0; object-fit:fill; transform-origin:0 0; transition:filter .8s ease,opacity .45s ease; }
@@ -75,6 +92,9 @@
         <img src="assets/skye-alt.jpg" alt="" />
       </picture>
     </div>
+    <button class="menu-toggle" id="menuToggle" type="button" aria-expanded="false" aria-controls="navigation" aria-label="Explore">
+      <span class="label">Explore</span><span class="mark" aria-hidden="true"></span>
+    </button>
     <nav class="navigation" id="navigation" aria-label="Menu" inert>
       <div class="nav-list">
         <span class="nav-link">Frames</span>
@@ -82,13 +102,10 @@
         <span class="nav-link">Contact</span>
       </div>
       <div class="elsewhere">
-        <a href="https://ce.zyulux.com/" target="_blank" rel="noopener">CE</a>
-        <a href="https://cj.zyulux.com/" target="_blank" rel="noopener">CJ</a>
+        <a class="project-link" href="https://ce.zyulux.com/" target="_blank" rel="noopener"><img src="assets/context-english-poster.webp" width="768" height="432" alt="Context English"></a>
+        <a class="project-link" href="https://cj.zyulux.com/" target="_blank" rel="noopener"><img src="assets/canjournal-poster.webp" width="768" height="432" alt="粵誌 CanJournal"></a>
       </div>
     </nav>
-    <button class="menu-toggle" id="menuToggle" type="button" aria-expanded="false" aria-controls="navigation" aria-label="Explore">
-      <span class="label">Explore</span><span class="mark" aria-hidden="true"></span>
-    </button>
   </main>
   <script>
     const stage=document.getElementById('stage');
@@ -255,4 +272,3 @@
   </script>
 </body>
 </html>
-
