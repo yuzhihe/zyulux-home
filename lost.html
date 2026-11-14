@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#363837">
+  <meta name="robots" content="noindex">
+  <title>404 — zyulux</title>
+  <link rel="stylesheet" href="assets/lost.css">
+</head>
+<body>
+  <main class="lost" id="lost">
+    <div class="scene" id="scene" aria-hidden="true"></div>
+    <div class="fallback-mac" aria-hidden="true">
+      <div class="fallback-screen"><span>404</span></div>
+      <div class="fallback-drive"></div>
+    </div>
+    <button class="computer" type="button" aria-label="Open the Macintosh screen" aria-controls="crt"></button>
+
+    <div class="message">
+      <h1>Page not found.</h1>
+      <a class="safety" href="./"><span aria-hidden="true"></span> Back to Home</a>
+    </div>
+
+    <section class="crt" id="crt" aria-label="Lost and Found browser" inert>
+      <div class="desktop">
+        <div class="menubar" aria-hidden="true"><span>▨</span><span>File</span><span>Edit</span><span>View</span><span>Go</span><span>Bookmarks</span></div>
+        <div class="window">
+          <div class="titlebar"><button class="close" type="button" aria-label="Zoom out"></button><span>Lost &amp; Found</span></div>
+          <div class="toolbar">
+            <button type="button" data-action="back" aria-label="Zoom out">◂</button>
+            <button type="button" disabled aria-label="Forward">▹</button>
+            <button type="button" data-action="retry" aria-label="Reload">↻</button>
+            <button type="button" data-action="home" aria-label="Home">⌂</button>
+            <span class="address">https://zyulux.com/</span>
+          </div>
+          <div class="document">
+            <div class="code" role="img" aria-label="404"></div>
+            <div class="sad-face" aria-hidden="true"></div>
+            <p>Page not found.</p>
+            <p class="result" aria-live="polite"></p>
+            <div class="commands">
+              <a class="home" href="./">Take Me Home</a>
+              <button type="button" data-action="retry">Try Again</button>
+            </div>
+            <div class="progress" role="progressbar" aria-label="Searching" hidden><span></span></div>
+          </div>
+          <div class="status" aria-hidden="true"><span>Document: 404 Not Found</span><span>0 KB</span></div>
+        </div>
+      </div>
+    </section>
+  </main>
+  <script type="module" src="assets/lost.js"></script>
+</body>
+</html>
