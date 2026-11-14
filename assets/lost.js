@@ -67,7 +67,7 @@ let busy = false;
 let operation = 0;
 let pointer;
 let ignoreNextClick = false;
-const pose = {yaw:-.54, pitch:.20};
+const pose = {yaw:0, pitch:0};
 const limitPitch = pitch => Math.max(-.26, Math.min(.61, pitch));
 const wait = ms => new Promise(resolve => setTimeout(resolve, reduced.matches ? 0 : ms));
 
@@ -217,10 +217,11 @@ function makeModel() {
   if (!ctx) return;
   sceneElement.append(canvas);
 
-  const frontZ = .94;
-  const screenY = 1.94;
-  const screenWidth = 1.385;
-  const screenHeight = 1.02;
+  const frontZ = 1.08;
+  const glassZ = .925;
+  const screenY = 1.91;
+  const screenWidth = 1.526;
+  const screenHeight = 1.077;
   const grain = document.createElement('canvas');
   grain.width = grain.height = 96;
   const grainContext = grain.getContext('2d');
@@ -241,14 +242,152 @@ function makeModel() {
   let power = 0;
   let interrupted = false;
 
-  const faces = [
-    {map:(u,v,d)=>[u,v,d], normal:[0,0,1], palette:['#dfd9cc','#bfb8a9','#a29c90'], detail:'front'},
-    {map:(u,v,d)=>[d,v,-u], normal:[1,0,0], palette:['#a6a093','#827f74','#68685e'], detail:'side'},
-    {map:(u,v,d)=>[-u,v,-d], normal:[0,0,-1], palette:['#9b978a','#7b796c','#66665c'], detail:'back'},
-    {map:(u,v,d)=>[-d,v,u], normal:[-1,0,0], palette:['#b1ab9c','#908b7e','#79776b'], detail:'side'},
-    {map:(u,v,d)=>[u,d,-v], normal:[0,1,0], palette:['#eee9dc','#d8d3c5','#bcb6a7'], detail:'top'},
-    {map:(u,v,d)=>[u,-d,v], normal:[0,-1,0], palette:['#77756a','#69665d','#56564e']},
+  const plastic = [205,196,175];
+  const rearPlastic = [203,194,173];
+  const darkPlastic = [160,151,132];
+  const front = (x,y)=>[x,y,frontZ];
+  const glass = (x,y)=>[x,y,glassZ+.044*(1-(2*x/screenWidth)**2)*(1-(2*(y-screenY)/screenHeight)**2)];
+  const screenOpening = [-.889,1.246,1.778,1.332,.059];
+  const driveOpening = [.027,.775,.805,.118,.021];
+  const rearPanel = (x,y)=>[-x,y,-1.160];
+  const body = [];
+  const light = [-.39,.74,.55];
+  const screenRing = (w,h,r,z)=>ring(0,screenY,w,h,r,z);
+  const badge = [
+    '...........##...',
+    '..........###...',
+    '.........###....',
+    '....###.####....',
+    '..############..',
+    '.############...',
+    '############....',
+    '############....',
+    '############....',
+    '#############...',
+    '.##############.',
+    '.##############.',
+    '..############..',
+    '...##########...',
+    '....####.###....',
   ];
+  const badgeColors=['#598047','#598047','#598047','#598047','#598047','#aaa249','#aaa249','#bc8744','#bc8744','#b4654e','#b4654e','#965f73','#965f73','#53778a','#53778a'];
+
+  function ring(x,y,w,h,r,z) {
+    const points = [];
+    for (let corner=0;corner<4;corner++) {
+      const cx=x+(corner===0||corner===3?1:-1)*(w/2-r);
+      const cy=y+(corner<2?1:-1)*(h/2-r);
+      for (let step=0;step<=5;step++) {
+        const a=(corner+step/5)*Math.PI/2;
+        points.push([cx+Math.cos(a)*r,cy+Math.sin(a)*r,z]);
+      }
+    }
+    return points;
+  }
+
+  function normal(points) {
+    const [a,b,c]=points;
+    const u=b.map((v,i)=>v-a[i]), v=c.map((v,i)=>v-a[i]);
+    const n=[u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0]];
+    const length=Math.hypot(...n);
+    return n.map(value=>value/length);
+  }
+
+  function colorFor(n,tint) {
+    const facing=Math.max(0,n.reduce((sum,v,i)=>sum+v*light[i],0));
+    const exposure=.70+.33*facing+.07*Math.max(0,n[2]);
+    return 'rgb('+tint.map(value=>Math.round(value*exposure)).join(',')+')';
+  }
+
+  function connect(list, from, to, tint, inward=false) {
+    for (let i=0;i<from.length;i++) {
+      const j=(i+1)%from.length;
+      const points=[from[i],to[i],to[j],from[j]];
+      if (inward) points.reverse();
+      const n=normal(points);
+      list.push({points,n,fill:colorFor(n,tint)});
+    }
+  }
+
+  function shell(list, sections, tint) {
+    const rings=sections.map(args=>ring(...args));
+    for (let i=1;i<rings.length;i++) connect(list,rings[i-1],rings[i],tint);
+    return rings;
+  }
+
+  // Cross-sections follow the two molded parts and the parting line between them.
+  const frontEdges=shell(body, [
+    [0,1.475,1.84,2.405,.102,frontZ],
+    [0,1.471,1.95,2.48,.107,1.062],
+    [0,1.462,2.025,2.535,.115,1.024],
+    [0,1.446,2.051,2.577,.126,.968],
+    [0,1.443,2.054,2.585,.128,.805],
+    [0,1.443,2.046,2.575,.125,.748],
+  ],plastic);
+  const rearEdges=shell(body,[
+    [0,1.443,2.032,2.562,.124,.744],
+    [0,1.442,2.054,2.578,.128,.701],
+    [0,1.432,2.016,2.555,.124,-.958],
+    [0,1.417,1.98,2.515,.12,-1.102],
+    [0,1.380,1.875,2.414,.109,-1.160],
+  ],rearPlastic);
+  const foot=[];
+  const footEdges=shell(foot,[
+    [0,.143,1.90,.221,.067,1.025],
+    [0,.139,2.010,.251,.070,.969],
+    [0,.136,2.030,.256,.073,.890],
+    [0,.127,1.982,.242,.071,-.990],
+    [0,.129,1.870,.219,.066,-1.090],
+  ],darkPlastic);
+
+  const section=(box,z)=>ring(box[0]+box[2]/2,box[1]+box[3]/2,box[2],box[3],box[4],z);
+  const screenLip=section(screenOpening,frontZ);
+  const screenSeat=screenRing(1.635,1.205,.058,.877);
+  const screenMask=screenRing(1.604,1.171,.065,.898);
+  const glassEdge=screenRing(screenWidth,screenHeight,.072,glassZ);
+  const driveLip=section(driveOpening,frontZ);
+  const driveSeat=ring(.433,.834,.710,.070,.012,.953);
+  const driveSlit=ring(.437,.840,.608,.025,.009,1.003);
+  const handleLip=ring(0,2.335,.94,.352,.055,-1.160);
+  const handleWell=ring(0,2.405,.78,.195,.032,-.985);
+  const handleWalls=[];
+  connect(handleWalls,handleLip,handleWell,rearPlastic);
+  const handleGrip=(x,y)=>[-x,y,-1.071];
+  const screenWalls=[];
+  const driveWalls=[];
+  connect(screenWalls,screenLip,screenSeat,plastic,true);
+  connect(screenWalls,screenSeat,screenMask,[75,73,64],true);
+  connect(screenWalls,screenMask,glassEdge,[43,45,42],true);
+  connect(driveWalls,driveLip,driveSeat,plastic,true);
+
+  function trace(points) {
+    ctx.moveTo(...project(...points[0]));
+    for (const point of points.slice(1)) ctx.lineTo(...project(...point));
+    ctx.closePath();
+  }
+
+  function polygon(points,fill,join=false) {
+    ctx.beginPath();
+    trace(points);
+    ctx.fillStyle=fill;
+    ctx.fill();
+    if (join) {
+      ctx.lineJoin='round';
+      ctx.lineWidth=.85;
+      ctx.strokeStyle=fill;
+      ctx.stroke();
+    }
+  }
+
+  function facePanel(points,fill,holes=[]) {
+    ctx.beginPath();
+    trace(points);
+    for (const hole of holes) trace(hole);
+    ctx.fillStyle=fill;
+    ctx.fill('evenodd');
+    ctx.fillStyle=texture;
+    ctx.fill('evenodd');
+  }
 
   function shape(map, x, y, w, h, radius) {
     const r = Math.min(radius, w/2, h/2);
@@ -328,45 +467,45 @@ function makeModel() {
     }
   }
 
-  function drawDisplay(map) {
-    const outer = [-.85,1.28,1.70,1.31];
-    plate(map,...outer,.074,gradient(map,...outer,['#6f6b60','#9b9587','#d9d2c1']));
-    const inner = [-.762,1.357,1.524,1.17];
-    plate(map,...inner,.069,gradient(map,...inner,['#767773','#444644','#2b2d2b']));
-    plate(map,-.725,1.399,1.45,1.082,.046,'#222623');
-    plate(map,-.708,1.417,1.416,1.046,.043,gradient(map,-.708,1.417,1.416,1.046,['#191c19','#515750','#343a35']));
+  function drawDisplay() {
     const x=-screenWidth/2;
     const y=screenY-screenHeight/2;
-    const lit = power >= 1;
-    const display = [x,y,screenWidth,screenHeight];
-    plate(map,...display,.037,gradient(map,...display,lit?
-      ['#c7d1c9','#e0e6dc','#ced7ce']:['#afb9b6','#525b57','#272a2a']));
+    const lit=power>=1;
+    const [cx,cy]=project(...glass(0,screenY+.22));
+    const [edgeX,edgeY]=project(...glass(screenWidth/2,y));
+    const radius=Math.max(1,Math.hypot(edgeX-cx,edgeY-cy));
+    const glow=ctx.createRadialGradient(cx,cy+radius*.15,radius*.03,cx,cy,radius);
+    glow.addColorStop(0,lit?'#e8f0e6':'#76877f');
+    glow.addColorStop(.56,lit?'#d5e1d7':'#4c5b55');
+    glow.addColorStop(1,lit?'#9fad9f':'#242b28');
+    polygon(glassEdge,glow);
 
     ctx.save();
-    shape(map,...display,.037);
+    ctx.beginPath();
+    trace(glassEdge);
     ctx.clip();
     const art = (rows, colors, left, top, w, h) =>
-      screenPixels(rows,colors,map,x+left*screenWidth,y+(1-top)*screenHeight,w*screenWidth,h*screenHeight);
+      screenPixels(rows,colors,glass,x+left*screenWidth,y+(1-top)*screenHeight,w*screenWidth,h*screenHeight);
     if (lit) {
       art(number,{'1':'#172022'},.276,.273,.447,.226);
       art(face,{'1':'#3b4443'},.455,.543,.09,.122);
       if (zoom < .72) {
         ctx.globalAlpha=Math.min(1,(.72-zoom)/.24);
-        art(hand,{'#':'#202625','+':'#f0f2e5'},.73,.57,.14,.204);
+        art(hand,{'#':'#202625','+':'#f0f2e5'},.707,.52,15/512,16/342);
         ctx.globalAlpha=1;
       }
       ctx.beginPath();
       for (let i=1;i<42;i++) {
         const line=y+i*screenHeight/42;
-        ctx.moveTo(...project(...map(x,line)));
-        ctx.lineTo(...project(...map(x+screenWidth,line)));
+        ctx.moveTo(...project(...glass(x,line)));
+        ctx.lineTo(...project(...glass(x+screenWidth,line)));
       }
       ctx.strokeStyle='#576f7820';
       ctx.lineWidth=.65;
       ctx.stroke();
     } else if (power > 0) {
       const lineWidth=screenWidth*power*.89;
-      plate(map,-lineWidth/2,screenY-.003,lineWidth,.006,0,'#eafeff');
+      plate(glass,-lineWidth/2,screenY-.003,lineWidth,.006,0,'#eafeff');
     }
     ctx.restore();
   }
@@ -382,7 +521,7 @@ function makeModel() {
     const mix = (a,b,t)=>a+(b-a)*t;
     const distance = 1/mix(1/wideDistance,1/closeDistance,zoom);
     const t = zoom * distance/closeDistance;
-    const zTarget = frontZ*t;
+    const zTarget = (glassZ+.02)*t;
     const yTarget = mix(1.40,screenY,t);
     const pitch = tilt;
     const eye = [0,yTarget+distance*Math.sin(pitch),zTarget+distance*Math.cos(pitch)];
@@ -399,69 +538,107 @@ function makeModel() {
     shadow();
     hitFaces = [];
 
-    function solid(inset,base,high,depth,rounding) {
-      const halfWidth=1.035-inset;
-      const halfDepth=.94-depth;
-      for (const {map,normal,palette,detail} of faces) {
-        const n=rotate(...normal);
-        const d=normal[1]===1?high:normal[1]===-1?-base:normal[0]?halfWidth:halfDepth;
-        if (n[0]*eye[0]+n[1]*eye[1]+n[2]*eye[2]<=d) continue;
-        const surface = (u,v)=>map(u,v,d);
-        const half=normal[0]?halfDepth:halfWidth;
-        const box=normal[1] ? [-halfWidth,-halfDepth,2*halfWidth,2*halfDepth] : [-half,base,2*half,high-base];
-        if (zoom === 0) {
-          const [x,y,w,h]=box;
-          hitFaces.push([[x,y],[x+w,y],[x+w,y+h],[x,y+h]].map(([u,v])=>project(...surface(u,v))));
-        }
-        const colors = base < .1 ? [palette[1],palette[2]] : palette;
-        const flatFace=gradient(surface,...box,colors);
-        shape(surface,...box,rounding);
-        ctx.fillStyle=flatFace;
-        ctx.fill();
-        ctx.lineJoin='round';
-        ctx.lineWidth=1.15;
-        ctx.strokeStyle=flatFace;
-        ctx.stroke();
-        plate(surface,...box,rounding,texture);
-        if (base < .1) {
-          if (detail === 'front') {
-            plate(surface,.68,.058,.13,.061,.010,'#3a3930');
-            if (power >= 1) plate(surface,.705,.071,.072,.036,.008,'#a8543d');
-          }
-          if (normal[1] === -1) {
-            for (const x of [-.82,.70]) {
-              for (const y of [-.73,.62]) plate(surface,x,y,.13,.13,.03,'#393b37');
-            }
-          }
-          continue;
-        }
-        if (detail === 'front') {
-          drawDisplay(surface);
-          plate(surface,.01,.72,.83,.121,.023,gradient(surface,.01,.72,.83,.121,['#817d70','#c7c0af']));
-          plate(surface,.087,.769,.59,.025,.007,'#292e29');
-          plate(surface,.725,.751,.073,.053,.010,'#333933');
-        }
-        if (detail === 'side') {
-          const ventsAt=normal[0]===1?.20:-.72;
-          for(let i=0;i<9;i++) {
-            plate(surface,ventsAt,.37+i*.036,.48,.014,.005,'#3c423a');
-          }
-        }
-        if (detail === 'back') {
-          plate(surface,-.83,.66,1.66,.60,.037,'#5b6257');
-          for(let i=0;i<9;i++) plate(surface,-.75,.74+i*.048,1.50,.017,.005,'#383e37');
-          plate(surface,-.52,.38,.20,.095,.011,'#3b4239');
-          plate(surface,.29,.38,.26,.102,.011,'#434a40');
-        }
-        if (detail === 'top') {
-          plate(surface,-.97,.82,1.94,.093,.026,
-            gradient(surface,-.97,.82,1.94,.093,['#a49f90','#dfd9cc']));
-        }
+    const visible = ({points,n})=>{
+      const axis=rotate(...n), position=rotate(...points[0]);
+      return axis.reduce((sum,v,i)=>sum+v*(eye[i]-position[i]),0)>0;
+    };
+    const forward=visible({points:frontEdges[0],n:[0,0,1]});
+    const backward=visible({points:rearEdges.at(-1),n:[0,0,-1]});
+    const sideView=x=>visible({points:[[x,1,0]],n:[Math.sign(x),0,0]});
+
+    const visibleBody=(eye[1]<.27?[...body,...foot]:[...foot,...body]).filter(visible);
+    for (const {points,fill} of visibleBody) polygon(points,fill,true);
+    if (zoom === 0) {
+      for(const {points} of visibleBody) hitFaces.push(points.map(point=>project(...point)));
+    }
+
+    if (forward) {
+      if (zoom === 0) hitFaces.push(frontEdges[0].map(v=>project(...v)), footEdges[0].map(v=>project(...v)));
+      const panel=frontEdges[0];
+      facePanel(panel,gradient(front,-.91,.27,1.82,2.4,['#dcd3bd','#cfc4ad','#bcb39f']),[screenLip,driveLip]);
+      // Draw the glass and slot before the sloped walls so they disappear behind the lip at an angle.
+      ctx.save();
+      ctx.beginPath();
+      trace(screenLip);
+      ctx.clip();
+      drawDisplay();
+      for (const {points,fill} of screenWalls) polygon(points,fill,true);
+      ctx.restore();
+
+      ctx.save();
+      ctx.beginPath();
+      trace(driveLip);
+      ctx.clip();
+      polygon(driveSeat,'#958b75');
+      for (const {points,fill} of driveWalls) polygon(points,fill,true);
+      polygon(driveSlit,'#292721');
+      ctx.restore();
+      plate(front,.835,.810,.017,.017,.009,'#524e41');
+      plate(front,-.767,.461,.102,.105,.013,'#b5ab94');
+      plate(front,-.762,.466,.092,.096,.009,'#d8cdb3');
+      badge.forEach((row,i)=>screenPixels([row],{'#':badgeColors[i]},front,-.753,.548-i*.0048,.074,.0048));
+      const footFront=(x,y)=>[x,y,1.025];
+      facePanel(footEdges[0],gradient(footFront,-.94,.035,1.88,.22,['#c8bda4','#9e9580']));
+      plate(footFront,.647,.074,.176,.108,.022,gradient(footFront,.647,.074,.176,.108,['#9d9279','#cabfa5']));
+      plate(footFront,.691,.091,.095,.071,.012,'#464032');
+      plate(footFront,.704,.113,.069,.045,.006,'#25251f');
+    }
+    for (const sign of [-1,1]) {
+      if (!sideView(sign*1.005)) continue;
+      const side=(u,v)=>[sign*(1.019-u*.011),v,-u];
+      for(let i=0;i<9;i++) {
+        const y=.345+i*.038;
+        plate(side,.39,y-.007,.486,.023,.009,'#a39c87');
+        plate(side,.40,y,.466,.012,.006,'#504c3e');
       }
     }
-    if (eye[1] >= .195) solid(0,.014,.195,0,.019);
-    solid(.024,.18,2.77,0,.026);
-    if (eye[1] < .195) solid(0,.014,.195,0,.019);
+    if (backward) {
+      const rear=rearPanel;
+      const back=rearEdges.at(-1);
+      if (zoom === 0) hitFaces.push(back.map(v=>project(...v)));
+      facePanel(back,gradient(rear,-.93,.17,1.86,2.41,['#beb59f','#aaa18b','#928974']),[handleLip]);
+      ctx.save();
+      ctx.beginPath();
+      trace(handleLip);
+      ctx.clip();
+      polygon(handleWell,'#3d392d');
+      for(const {points,fill} of handleWalls) polygon(points,fill,true);
+      plate(handleGrip,-.379,2.429,.758,.086,.020,'#736b55');
+      ctx.restore();
+      for (let i=0;i<7;i++) {
+        const y=2.17+i*.037;
+        for (const x of [-.826,.487]) {
+          plate(rear,x,y-.007,.339,.026,.009,'#b1a68d');
+          plate(rear,x+.009,y,.321,.013,.005,'#625b49');
+        }
+      }
+      plate(rear,-.80,1.90,.52,.079,.012,'#8d8470');
+      plate(rear,-.10,.68,.62,.61,.021,'#c4bba3');
+      plate(rear,-.08,1.186,.34,.011,.004,'#8e8673');
+      plate(rear,-.08,1.152,.24,.008,.003,'#8e8673');
+      plate(rear,.565,.66,.225,1.16,.026,'#91866c');
+      plate(rear,.586,1.236,.182,.557,.017,'#aa9e82');
+      plate(rear,.615,1.005,.104,.162,.019,'#595448');
+      plate(rear,.592,.72,.172,.187,.022,'#37372e');
+      plate(rear,-.80,.255,1.60,.158,.029,'#8b826d');
+      for (const [x,w] of [[-.70,.205],[-.426,.29],[-.082,.205],[.181,.205]]) {
+        plate(rear,x,.288,w,.079,.012,'#bbb6a4');
+        plate(rear,x+.022,.302,w-.044,.050,.009,'#434539');
+        for(let pin=0;pin<5;pin++) {
+          plate(rear,x+.037+pin*(w-.073)/4,.326,.009,.009,.003,'#8d8c78');
+        }
+      }
+      plate(rear,.427,.301,.061,.061,.030,'#34352e');
+      plate(rear,-.78,.512,.039,.218,.011,'#534e3f');
+      facePanel(footEdges.at(-1), '#9b927d');
+    }
+    if (eye[1]<.014) {
+      const bottom=(x,z)=>[x,.008,z];
+      plate(bottom,-.965,-1.06,1.93,2.09,.093,'#726c5d');
+      for (const x of [-.85,.72]) for (const z of [-.89,.77]) {
+        plate(bottom,x,z,.13,.13,.027,'#393b37');
+      }
+    }
 
     if (zoom === 1) {
       page.style.setProperty('--crt-w', (closeHeight*screenWidth/screenHeight-1)+'px');
@@ -544,11 +721,10 @@ function makeModel() {
     await animate(1160,p => {
       if (interrupted) return;
       power=Math.max(0,Math.min(1,(p-.18)/.19));
-      if (p > .37) {
-        const q=smooth((p-.37)/.63);
-        angle=pose.yaw*q;
-        tilt=pose.pitch*q;
-      }
+      const q=Math.max(0,(p-.20)/.80);
+      const rock=Math.sin(q*Math.PI)**2;
+      angle=q>=1?0:-.070*rock;
+      tilt=q>=1?0:.038*rock;
     });
   }
   function hit(clientX,clientY) {
