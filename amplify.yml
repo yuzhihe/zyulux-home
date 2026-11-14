@@ -8,4 +8,5 @@ frontend:
     baseDirectory: .
     files:
       - index.html
+      - lost.html
       - assets/**/*
