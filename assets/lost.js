@@ -3,7 +3,7 @@ const sceneElement = document.querySelector('#scene');
 const computer = document.querySelector('.computer');
 const crt = document.querySelector('#crt');
 const message = document.querySelector('.message');
-const returnToModel = document.querySelector('.return-to-model');
+const windowClose = crt.querySelector('.close');
 const address = crt.querySelector('.address');
 const {origin, pathname, search, hash, href} = location;
 address.querySelector('.address-origin').textContent = origin;
@@ -62,7 +62,6 @@ crt.querySelector('.sad-face').append(pixelArt(face, '#565956'));
 
 let model;
 let phase = 'wide';
-let retryCount = 0;
 let busy = false;
 let operation = 0;
 let pointer;
@@ -84,15 +83,13 @@ async function openScreen() {
   page.classList.replace('zooming', 'expanded');
   crt.inert = false;
   phase = 'close';
-  returnToModel.hidden = false;
-  returnToModel.focus({preventScroll:true});
+  windowClose.focus({preventScroll:true});
 }
 
 async function closeScreen() {
   if (phase !== 'close') return;
   phase = 'moving';
   operation++;
-  returnToModel.hidden = true;
   crt.inert = true;
   page.classList.replace('expanded', 'zooming');
   if (model) await model.move(false);
@@ -115,7 +112,7 @@ function setSearching(label) {
 
 function resetScreen() {
   operation++;
-  crt.classList.remove('powering-off','restarting');
+  crt.classList.remove('powering-off');
   result.textContent = '';
   status.textContent = 'Document: 404 Not Found';
   commands.hidden = false;
@@ -130,14 +127,7 @@ async function retry() {
   setSearching('Searching the web…');
   await wait(1150);
   if (current !== operation) return;
-  retryCount++;
-  if (retryCount % 2 === 0) {
-    crt.classList.add('restarting');
-    await wait(560);
-    if (current !== operation) return;
-    crt.classList.remove('restarting');
-  }
-  result.textContent = retryCount % 2 ? 'Checked under the couch. Just crumbs.' : 'Still no sign of that page.';
+  result.textContent = 'Still no sign of that page.';
   status.textContent = 'Document: 404 Not Found';
   commands.hidden = false;
   progress.hidden = true;
@@ -205,8 +195,10 @@ computer.addEventListener('keydown', event => {
   model.rotate(pose);
 });
 
-returnToModel.addEventListener('click', closeScreen);
-crt.querySelector('.close').addEventListener('click', closeScreen);
+page.addEventListener('click', event => {
+  if (phase === 'close' && !crt.contains(event.target)) closeScreen();
+});
+windowClose.addEventListener('click', closeScreen);
 crt.querySelector('[data-action=back]').addEventListener('click', closeScreen);
 crt.querySelectorAll('[data-action=retry]').forEach(button => button.addEventListener('click', retry));
 crt.querySelector('[data-action=home]').addEventListener('click', goHome);
@@ -219,7 +211,11 @@ function makeModel() {
   const canvas = document.createElement('canvas');
   const ctx = canvas.getContext('2d', {alpha:true});
   if (!ctx) return;
-  sceneElement.append(canvas);
+  const shadowCanvas = document.createElement('canvas');
+  shadowCanvas.className='scene-shadow';
+  const shadowCtx = shadowCanvas.getContext('2d');
+  if (!shadowCtx) return;
+  sceneElement.append(shadowCanvas,canvas);
 
   const frontZ = 1.08;
   const glassZ = .925;
@@ -240,6 +236,8 @@ function makeModel() {
   const texture = ctx.createPattern(grain,'repeat');
   let width, height, centerX, centerY, size, ratio, project;
   let hitFaces = [];
+  let shadowVisible = false;
+  const projected = new Map();
   let zoom = 0;
   let screenZoom = 0;
   let angle = 0;
@@ -311,7 +309,8 @@ function makeModel() {
       const points=[from[i],to[i],to[j],from[j]];
       if (inward) points.reverse();
       const n=normal(points);
-      list.push({points,n,fill:colorFor(n,tint)});
+      const plane=n[0]*points[0][0]+n[1]*points[0][1]+n[2]*points[0][2];
+      list.push({points,n,plane,fill:colorFor(n,tint)});
     }
   }
 
@@ -346,6 +345,9 @@ function makeModel() {
     [0,.129,1.870,.219,.066,-1.090],
   ],darkPlastic);
 
+  const bodyAbove=[...foot,...body];
+  const bodyBelow=[...body,...foot];
+
   const section=(box,z)=>ring(box[0]+box[2]/2,box[1]+box[3]/2,box[2],box[3],box[4],z);
   const screenLip=section(screenOpening,frontZ);
   const screenSeat=screenRing(1.635,1.205,.058,.877);
@@ -366,9 +368,18 @@ function makeModel() {
   connect(screenWalls,screenMask,glassEdge,[43,45,42],true);
   connect(driveWalls,driveLip,driveSeat,plastic,true);
 
+  function projectVertex(point) {
+    let xy=projected.get(point);
+    if (!xy) {
+      xy=project(...point);
+      projected.set(point,xy);
+    }
+    return xy;
+  }
+
   function trace(points) {
-    ctx.moveTo(...project(...points[0]));
-    for (const point of points.slice(1)) ctx.lineTo(...project(...point));
+    ctx.moveTo(...projectVertex(points[0]));
+    for (let i=1;i<points.length;i++) ctx.lineTo(...projectVertex(points[i]));
     ctx.closePath();
   }
 
@@ -423,34 +434,37 @@ function makeModel() {
     return paint;
   }
 
+  const shadowOutline=[[-.84,0,.73],[.82,0,.91],[2.45,0,-.35],[3.20,0,-1.28],[1.73,0,-1.47],[.51,0,-1.06],[-.91,0,-.71]];
   function shadow() {
-    const fade=1-between(zoom,.02,.65);
-    if (!fade) return;
-    const outline = [[-.84,0,.73],[.82,0,.91],[2.45,0,-.35],[3.20,0,-1.28],[1.73,0,-1.47],[.51,0,-1.06],[-.91,0,-.71]];
-    const points = outline.map(v => project(...v,false));
-    const ground = clamp((tilt+.22)*4);
-    if (!ground) return;
-    ctx.save();
-    ctx.globalAlpha = fade*ground*.5;
-    ctx.filter = 'blur('+Math.max(3,size*.022)+'px)';
-    ctx.fillStyle = '#080a08';
-    ctx.beginPath();
-    ctx.moveTo(...points[0]);
-    points.slice(1).forEach(p => ctx.lineTo(...p));
-    ctx.fill();
-    ctx.restore();
+    const opacity=(1-between(zoom,.02,.65))*clamp((tilt+.22)*4);
+    if (!opacity) {
+      if (shadowVisible) shadowCanvas.style.opacity='0';
+      shadowVisible=false;
+      return;
+    }
+    shadowVisible=true;
+    // The soft ground shadow has its own low-resolution layer. Avoid running
+    // a blur filter for every shape drawn on the full-resolution model.
+    shadowCanvas.style.opacity=opacity.toFixed(3);
+    shadowCtx.clearRect(0,0,width,height);
+    shadowCtx.fillStyle='#080a0880';
+    shadowCtx.beginPath();
+    shadowCtx.moveTo(...project(...shadowOutline[0],false));
+    for (let i=1;i<shadowOutline.length;i++) {
+      shadowCtx.lineTo(...project(...shadowOutline[i],false));
+    }
+    shadowCtx.fill();
     const [x,y]=project(.27,0,.20,false);
-    const contact=ctx.createRadialGradient(x,y,0,x,y,size*.55);
+    const radius=size*.55;
+    shadowCtx.save();
+    shadowCtx.translate(x,y);
+    shadowCtx.scale(1,.21);
+    const contact=shadowCtx.createRadialGradient(0,0,0,0,0,radius);
     contact.addColorStop(0,'#070806a0');
     contact.addColorStop(1,'#07080600');
-    ctx.save();
-    ctx.globalAlpha=fade*ground;
-    ctx.translate(x,y);
-    ctx.scale(1,.21);
-    ctx.translate(-x,-y);
-    ctx.fillStyle=contact;
-    ctx.fillRect(x-size*.55,y-size*.55,size*1.1,size*1.1);
-    ctx.restore();
+    shadowCtx.fillStyle=contact;
+    shadowCtx.fillRect(-radius,-radius,2*radius,2*radius);
+    shadowCtx.restore();
   }
 
   function screenPixels(rows, colors, map, x, y, w, h) {
@@ -562,37 +576,37 @@ function makeModel() {
     const t = zoom * distance/closeDistance;
     const zTarget = glassZ*t;
     const yTarget = mix(1.40,screenY,t);
-    const pitch = tilt;
-    const eye = [0,yTarget+distance*Math.sin(pitch),zTarget+distance*Math.cos(pitch)];
-    const cos=Math.cos(angle),sin=Math.sin(angle);
-    function rotate(x,y,z) { return [cos*x+sin*z,y,-sin*x+cos*z]; }
+    const pitchSin=Math.sin(tilt), pitchCos=Math.cos(tilt);
+    const eyeY=yTarget+distance*pitchSin, eyeZ=zTarget+distance*pitchCos;
+    const cos=Math.cos(angle), sin=Math.sin(angle);
+    const originX=mix(centerX,width/2,t), originY=mix(centerY,height/2,t);
     project = (x,y,z,rotates=true) => {
-      const [rx,ry,rz] = rotates ? rotate(x,y,z) : [x,y,z];
-      const vy=ry-eye[1],vz=rz-eye[2];
-      const depth=-(vy*Math.sin(pitch)+vz*Math.cos(pitch));
-      const py=vy*Math.cos(pitch)-vz*Math.sin(pitch);
+      const rx=rotates ? cos*x+sin*z : x;
+      const rz=rotates ? -sin*x+cos*z : z;
+      const vy=y-eyeY, vz=rz-eyeZ;
+      const depth=-(vy*pitchSin+vz*pitchCos);
       const scale=focal/Math.max(.025,depth);
-      return [mix(centerX,width/2,t)+rx*scale,mix(centerY,height/2,t)-py*scale];
+      const py=vy*pitchCos-vz*pitchSin;
+      return [originX+rx*scale,originY-py*scale];
     };
+    projected.clear();
     shadow();
     hitFaces = [];
 
-    const visible = ({points,n})=>{
-      const axis=rotate(...n), position=rotate(...points[0]);
-      return axis.reduce((sum,v,i)=>sum+v*(eye[i]-position[i]),0)>0;
-    };
-    const forward=visible({points:frontEdges[0],n:[0,0,1]});
-    const backward=visible({points:rearEdges.at(-1),n:[0,0,-1]});
-    const sideView=x=>visible({points:[[x,1,0]],n:[Math.sign(x),0,0]});
-
-    const visibleBody=(eye[1]<.27?[...body,...foot]:[...foot,...body]).filter(visible);
-    for (const {points,fill} of visibleBody) polygon(points,fill,true);
-    if (zoom === 0) {
-      for(const {points} of visibleBody) hitFaces.push(points.map(point=>project(...point)));
+    // Test each face against the camera in model coordinates without
+    // rotating its normal and first vertex on every frame.
+    const modelEyeX=-sin*eyeZ, modelEyeZ=cos*eyeZ;
+    const forward=modelEyeZ>frontZ;
+    const backward=modelEyeZ<rearEdges.at(-1)[0][2];
+    const visibleBody=eyeY<.27?bodyBelow:bodyAbove;
+    for (const {points,n,plane,fill} of visibleBody) {
+      if (n[0]*modelEyeX+n[1]*eyeY+n[2]*modelEyeZ<=plane) continue;
+      polygon(points,fill,true);
+      if (zoom===0) hitFaces.push(points.map(projectVertex));
     }
 
     if (forward) {
-      if (zoom === 0) hitFaces.push(frontEdges[0].map(v=>project(...v)), footEdges[0].map(v=>project(...v)));
+      if (zoom === 0) hitFaces.push(frontEdges[0].map(projectVertex), footEdges[0].map(projectVertex));
       const panel=frontEdges[0];
       facePanel(panel,gradient(front,-.91,.27,1.82,2.4,['#dcd3bd','#cfc4ad','#bcb39f']),[screenLip,driveLip]);
       // Draw the glass and slot before the sloped walls so they disappear behind the lip at an angle.
@@ -623,7 +637,7 @@ function makeModel() {
       plate(footFront,.704,.113,.069,.045,.006,'#25251f');
     }
     for (const sign of [-1,1]) {
-      if (!sideView(sign*1.005)) continue;
+      if (sign*modelEyeX<=1.005) continue;
       const side=(u,v)=>[sign*(1.019-u*.011),v,-u];
       for(let i=0;i<9;i++) {
         const y=.345+i*.038;
@@ -634,7 +648,7 @@ function makeModel() {
     if (backward) {
       const rear=rearPanel;
       const back=rearEdges.at(-1);
-      if (zoom === 0) hitFaces.push(back.map(v=>project(...v)));
+      if (zoom === 0) hitFaces.push(back.map(projectVertex));
       facePanel(back,gradient(rear,-.93,.17,1.86,2.41,['#beb59f','#aaa18b','#928974']),[handleLip]);
       ctx.save();
       ctx.beginPath();
@@ -671,7 +685,7 @@ function makeModel() {
       plate(rear,-.78,.512,.039,.218,.011,'#534e3f');
       facePanel(footEdges.at(-1), '#9b927d');
     }
-    if (eye[1]<.014) {
+    if (eyeY<.014) {
       const bottom=(x,z)=>[x,.008,z];
       plate(bottom,-.965,-1.06,1.93,2.09,.093,'#726c5d');
       for (const x of [-.85,.72]) for (const z of [-.89,.77]) {
@@ -683,9 +697,8 @@ function makeModel() {
       const [left,top]=project(-screenWidth/2,screenY+screenHeight/2,glassZ);
       const [right,bottom]=project(screenWidth/2,screenY-screenHeight/2,glassZ);
       const reveal=between(screenZoom,.91,1);
-      crt.style.setProperty('--crt-x',((left+right)/2)+'px');
-      crt.style.setProperty('--crt-y',((top+bottom)/2)+'px');
-      crt.style.setProperty('--crt-scale',((bottom-top)/closeHeight).toFixed(5));
+      const x=(left+right-width)/2, y=(top+bottom-height)/2;
+      crt.style.transform='translate('+x.toFixed(3)+'px,'+y.toFixed(3)+'px) scale('+((bottom-top)/closeHeight).toFixed(5)+')';
       crt.style.setProperty('--crt-reveal',reveal.toFixed(4));
     } else if (crt.style.getPropertyValue('--crt-reveal')!=='0') {
       crt.style.setProperty('--crt-reveal','0');
@@ -703,6 +716,10 @@ function makeModel() {
     ratio=Math.min(devicePixelRatio,1.6);
     canvas.width=Math.round(width*ratio);
     canvas.height=Math.round(height*ratio);
+    shadowCanvas.width=Math.ceil(width/2);
+    shadowCanvas.height=Math.ceil(height/2);
+    shadowCtx.setTransform(shadowCanvas.width/width,0,0,shadowCanvas.height/height,0,0);
+    shadowCanvas.style.setProperty('--shadow-blur',Math.max(3,size*.022)+'px');
     const closeHeight=Math.min(.655*height,.848*width*screenHeight/screenWidth);
     crt.style.setProperty('--crt-w',(closeHeight*screenWidth/screenHeight)+'px');
     crt.style.setProperty('--crt-h',closeHeight+'px');
@@ -722,8 +739,9 @@ function makeModel() {
     }
     return new Promise(resolve => {
       finishAnimation=resolve;
-      const start=performance.now();
+      let start;
       function step(now) {
+        start ??= now;
         const p = document.hidden ? 1 : Math.min((now-start)/ms,1);
         frame(p);
         render();
