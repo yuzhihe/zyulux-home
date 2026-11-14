@@ -61,15 +61,15 @@ for(const [W,H,dpr] of [[375,667,3],[390,844,3],[412,915,2.625],[1363,936,1],[84
   test(`cover, crop and independent timing match the intended motion at ${W}x${H} DPR ${dpr}`,()=>{
     const f=fixture(W,H,dpr);f.motion.setOpen(true);
     const [imageAnimation,clipAnimation]=f.records;
-    assert.equal(imageAnimation.options.duration,900);
-    assert.equal(clipAnimation.options.duration,900);
+    assert.equal(imageAnimation.options.duration,800);
+    assert.equal(clipAnimation.options.duration,800);
     assert.ok(imageAnimation.frames.length<1200,'keep keyframe preparation bounded');
     const iw=f.image.naturalWidth,ih=f.image.naturalHeight;
     const cw=Math.floor((W<=700?W-20:.7305*W-10)*64)/64;
     const ch=Math.floor((W<=700?.59*H-10:H-20)*64)/64;
     let worst=0;
-    for(let time=0;time<=900;time+=.5){
-      const g=easing(time/760),z=1+.055*easing(time/900),w=W+(cw-W)*g,h=H+(ch-H)*g;
+    for(let time=0;time<=800;time+=.5){
+      const g=easing(time/675),z=1+.055*easing(time/800),w=W+(cw-W)*g,h=H+(ch-H)*g;
       const k=Math.max(w/iw,h/ih),s=k*z,x=10*g,y=10*g,py=W<=700?.5:.52;
       const expected=[s*iw,s*ih,x+w/2-s*iw/2,y+(1-z)*h/2+z*py*(h-k*ih)];
       const m=interpolate(imageAnimation,time,'transform');
@@ -96,7 +96,7 @@ test('rapid reversals start at the currently displayed position and cancel super
     for(const j of [4,5])assert.ok(Math.abs(newPosition[j]-oldPosition[j])<.03);
     assert.ok(old.cancelled&&oldClip.cancelled);
     assert.ok(f.records.filter(a=>!a.cancelled).length<=2);
-    assert.ok(next.options.duration<=900);
+    assert.ok(next.options.duration<=800);
   }
   assert.equal(f.reads,2,'rapid input never forces layout');
   const current=f.records.at(-2);current.onfinish();
@@ -117,7 +117,7 @@ test('resize and image source replacement preserve the current animation instead
   f.document.timeline.currentTime=300;f.viewport.W=844;f.viewport.H=390;
   f.image.naturalWidth=2200;f.resize();
   const current=f.records.at(-2);
-  assert.equal(current.options.duration,600);
+  assert.equal(current.options.duration,500);
   assert.equal(current.startTime,300);
   assert.equal(f.image.style.width,'2200px');
   const reads=f.reads;f.document.timeline.currentTime=400;f.motion.setOpen(false);
@@ -180,7 +180,7 @@ test('a late image load does not replace a native transition in progress',()=>{
   const p=pageFixture({loaded:false});assert.ok(!p.f.classes.has('motion-ready'));
   p.document.timeline.currentTime=200;p.events.click();
   p.f.image.naturalWidth=960;p.run('prepareMotion()');
-  assert.ok(!p.f.classes.has('motion-ready'));assert.equal(p.timers.at(-1).delay,950);
+  assert.ok(!p.f.classes.has('motion-ready'));assert.equal(p.timers.at(-1).delay,850);
   p.document.timeline.currentTime=1400;p.timers.at(-1).fn();
   assert.ok(p.f.classes.has('motion-ready'));assert.equal(p.f.records.filter(a=>!a.cancelled).length,0);
 });

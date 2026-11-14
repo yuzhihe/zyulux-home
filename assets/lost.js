@@ -70,6 +70,9 @@ let ignoreNextClick = false;
 const pose = {yaw:0, pitch:0};
 const limitPitch = pitch => Math.max(-.26, Math.min(.61, pitch));
 const wait = ms => new Promise(resolve => setTimeout(resolve, reduced.matches ? 0 : ms));
+const clamp = t => Math.max(0, Math.min(1,t));
+const ease = t => t*t*(3-2*t);
+const between = (value, start, end) => ease(clamp((value-start)/(end-start)));
 
 async function openScreen() {
   if (phase !== 'wide') return;
@@ -88,12 +91,13 @@ async function openScreen() {
 async function closeScreen() {
   if (phase !== 'close') return;
   phase = 'moving';
+  operation++;
   returnToModel.hidden = true;
   crt.inert = true;
-  resetScreen();
   page.classList.replace('expanded', 'zooming');
   if (model) await model.move(false);
-  page.classList.remove('zooming');
+  resetScreen();
+  page.classList.remove('zooming','returning');
   message.inert = false;
   computer.inert = false;
   phase = 'wide';
@@ -111,7 +115,7 @@ function setSearching(label) {
 
 function resetScreen() {
   operation++;
-  crt.classList.remove('powering-off');
+  crt.classList.remove('powering-off','restarting');
   result.textContent = '';
   status.textContent = 'Document: 404 Not Found';
   commands.hidden = false;
@@ -128,10 +132,10 @@ async function retry() {
   if (current !== operation) return;
   retryCount++;
   if (retryCount % 2 === 0) {
-    crt.classList.add('powering-off');
-    await wait(440);
+    crt.classList.add('restarting');
+    await wait(560);
     if (current !== operation) return;
-    crt.classList.remove('powering-off');
+    crt.classList.remove('restarting');
   }
   result.textContent = retryCount % 2 ? 'Checked under the couch. Just crumbs.' : 'Still no sign of that page.';
   status.textContent = 'Document: 404 Not Found';
@@ -237,10 +241,12 @@ function makeModel() {
   let width, height, centerX, centerY, size, ratio, project;
   let hitFaces = [];
   let zoom = 0;
+  let screenZoom = 0;
   let angle = 0;
   let tilt = 0;
-  let power = 0;
-  let interrupted = false;
+  let beam = 0;
+  let phosphor = 0;
+
 
   const plastic = [205,196,175];
   const rearPlastic = [203,194,173];
@@ -418,11 +424,14 @@ function makeModel() {
   }
 
   function shadow() {
+    const fade=1-between(zoom,.02,.65);
+    if (!fade) return;
     const outline = [[-.84,0,.73],[.82,0,.91],[2.45,0,-.35],[3.20,0,-1.28],[1.73,0,-1.47],[.51,0,-1.06],[-.91,0,-.71]];
     const points = outline.map(v => project(...v,false));
-    const ground = Math.min(1,Math.max(0,(tilt+.22)*4));
+    const ground = clamp((tilt+.22)*4);
+    if (!ground) return;
     ctx.save();
-    ctx.globalAlpha = (1-zoom)*ground*.5;
+    ctx.globalAlpha = fade*ground*.5;
     ctx.filter = 'blur('+Math.max(3,size*.022)+'px)';
     ctx.fillStyle = '#080a08';
     ctx.beginPath();
@@ -435,7 +444,7 @@ function makeModel() {
     contact.addColorStop(0,'#070806a0');
     contact.addColorStop(1,'#07080600');
     ctx.save();
-    ctx.globalAlpha=(1-zoom)*ground;
+    ctx.globalAlpha=fade*ground;
     ctx.translate(x,y);
     ctx.scale(1,.21);
     ctx.translate(-x,-y);
@@ -470,42 +479,72 @@ function makeModel() {
   function drawDisplay() {
     const x=-screenWidth/2;
     const y=screenY-screenHeight/2;
-    const lit=power>=1;
     const [cx,cy]=project(...glass(0,screenY+.22));
     const [edgeX,edgeY]=project(...glass(screenWidth/2,y));
     const radius=Math.max(1,Math.hypot(edgeX-cx,edgeY-cy));
-    const glow=ctx.createRadialGradient(cx,cy+radius*.15,radius*.03,cx,cy,radius);
-    glow.addColorStop(0,lit?'#e8f0e6':'#76877f');
-    glow.addColorStop(.56,lit?'#d5e1d7':'#4c5b55');
-    glow.addColorStop(1,lit?'#9fad9f':'#242b28');
-    polygon(glassEdge,glow);
+    function paintGlass(colors, opacity) {
+      const glow=ctx.createRadialGradient(cx,cy+radius*.15,radius*.03,cx,cy,radius);
+      colors.forEach((color,i)=>glow.addColorStop([0,.56,1][i],color));
+      ctx.globalAlpha=opacity;
+      polygon(glassEdge,glow);
+    }
 
     ctx.save();
+    if (phosphor<1) paintGlass(['#76877f','#4c5b55','#242b28'],1);
+    if (phosphor>0) paintGlass(['#e8f0e6','#d5e1d7','#9fad9f'],phosphor);
     ctx.beginPath();
     trace(glassEdge);
     ctx.clip();
-    const art = (rows, colors, left, top, w, h) =>
+
+    const windowProgress=between(screenZoom,.16,.92);
+    const art=(rows,colors,left,top,w,h)=>
       screenPixels(rows,colors,glass,x+left*screenWidth,y+(1-top)*screenHeight,w*screenWidth,h*screenHeight);
-    if (lit) {
+
+    const idleInk=between(phosphor,.52,1)*(1-between(screenZoom,.04,.23));
+    if (idleInk>0) {
+      ctx.globalAlpha=idleInk;
       art(number,{'1':'#172022'},.276,.273,.447,.226);
       art(face,{'1':'#3b4443'},.455,.543,.09,.122);
-      if (zoom < .72) {
-        ctx.globalAlpha=Math.min(1,(.72-zoom)/.24);
-        art(hand,{'#':'#202625','+':'#f0f2e5'},.707,.52,15/512,16/342);
-        ctx.globalAlpha=1;
+      art(hand,{'#':'#202625','+':'#f0f2e5'},.707,.52,15/512,16/342);
+    }
+
+    if (windowProgress>0) {
+      const width=screenWidth, height=screenHeight;
+      ctx.globalAlpha=between(screenZoom,.17,.42);
+      plate(glass,x+width*.038,y+height*.868,width*.924,height*.073,.005,'#edf0e9');
+      ctx.lineWidth=.8;
+      ctx.strokeStyle='#555d54';
+      // Historical Mac window zoom: a short trail of growing outlines drawn on the glass.
+      for (let i=3;i>=0;i--) {
+        const size=clamp(windowProgress-i*.11);
+        if (!size) continue;
+        const w=width*(.09+.81*size);
+        const h=height*(.06+.72*size);
+        ctx.globalAlpha=(i===0?.64:.24)*(1-between(windowProgress,.76+i*.015,1));
+        shape(glass,-w/2,screenY-height*.035-h/2,w,h,0);
+        ctx.stroke();
       }
+      ctx.globalAlpha=between(windowProgress,.76,1)*.67;
+      plate(glass,x+width*.05,y+height*.075,width*.90,height*.78,0,'#f4f5ed');
+    }
+
+    if (beam>0 && phosphor<1) {
+      ctx.globalAlpha=beam*(1-phosphor);
+      const w=screenWidth*(.15+.80*beam);
+      plate(glass,-w/2,screenY-.004,w,.008+phosphor*.023,.004,'#effff0');
+    }
+
+    if (phosphor>0) {
+      ctx.globalAlpha=phosphor;
       ctx.beginPath();
-      for (let i=1;i<42;i++) {
+      for(let i=1;i<42;i++) {
         const line=y+i*screenHeight/42;
         ctx.moveTo(...project(...glass(x,line)));
         ctx.lineTo(...project(...glass(x+screenWidth,line)));
       }
-      ctx.strokeStyle='#576f7820';
+      ctx.strokeStyle='#576f7816';
       ctx.lineWidth=.65;
       ctx.stroke();
-    } else if (power > 0) {
-      const lineWidth=screenWidth*power*.89;
-      plate(glass,-lineWidth/2,screenY-.003,lineWidth,.006,0,'#eafeff');
     }
     ctx.restore();
   }
@@ -521,7 +560,7 @@ function makeModel() {
     const mix = (a,b,t)=>a+(b-a)*t;
     const distance = 1/mix(1/wideDistance,1/closeDistance,zoom);
     const t = zoom * distance/closeDistance;
-    const zTarget = (glassZ+.02)*t;
+    const zTarget = glassZ*t;
     const yTarget = mix(1.40,screenY,t);
     const pitch = tilt;
     const eye = [0,yTarget+distance*Math.sin(pitch),zTarget+distance*Math.cos(pitch)];
@@ -640,9 +679,16 @@ function makeModel() {
       }
     }
 
-    if (zoom === 1) {
-      page.style.setProperty('--crt-w', (closeHeight*screenWidth/screenHeight-1)+'px');
-      page.style.setProperty('--crt-h', (closeHeight-1)+'px');
+    if (zoom>.91) {
+      const [left,top]=project(-screenWidth/2,screenY+screenHeight/2,glassZ);
+      const [right,bottom]=project(screenWidth/2,screenY-screenHeight/2,glassZ);
+      const reveal=between(screenZoom,.91,1);
+      crt.style.setProperty('--crt-x',((left+right)/2)+'px');
+      crt.style.setProperty('--crt-y',((top+bottom)/2)+'px');
+      crt.style.setProperty('--crt-scale',((bottom-top)/closeHeight).toFixed(5));
+      crt.style.setProperty('--crt-reveal',reveal.toFixed(4));
+    } else if (crt.style.getPropertyValue('--crt-reveal')!=='0') {
+      crt.style.setProperty('--crt-reveal','0');
     }
   }
 
@@ -657,55 +703,73 @@ function makeModel() {
     ratio=Math.min(devicePixelRatio,1.6);
     canvas.width=Math.round(width*ratio);
     canvas.height=Math.round(height*ratio);
+    const closeHeight=Math.min(.655*height,.848*width*screenHeight/screenWidth);
+    crt.style.setProperty('--crt-w',(closeHeight*screenWidth/screenHeight)+'px');
+    crt.style.setProperty('--crt-h',closeHeight+'px');
     render();
   }
 
+  let animationFrame=0;
+  let finishAnimation;
   function animate(ms, frame) {
+    cancelAnimationFrame(animationFrame);
+    finishAnimation?.();
+    finishAnimation=undefined;
     if (reduced.matches || document.hidden) {
       frame(1);
       render();
       return Promise.resolve();
     }
     return new Promise(resolve => {
+      finishAnimation=resolve;
       const start=performance.now();
       function step(now) {
         const p = document.hidden ? 1 : Math.min((now-start)/ms,1);
         frame(p);
         render();
-        if (p < 1) requestAnimationFrame(step);
-        else resolve();
+        if (p < 1) animationFrame=requestAnimationFrame(step);
+        else {
+          animationFrame=0;
+          finishAnimation=undefined;
+          resolve();
+        }
       }
-      requestAnimationFrame(step);
+      animationFrame=requestAnimationFrame(step);
     });
   }
 
-  const smooth = t => t*t*(3-2*t);
   function move(close) {
-    interrupted=true;
-    power=1;
+    phosphor=1;
     const startAngle=angle;
     const startTilt=tilt;
     const endAngle=close ? 0 : pose.yaw;
     const endTilt=close ? 0 : pose.pitch;
     const angleChange=Math.atan2(Math.sin(endAngle-startAngle),Math.cos(endAngle-startAngle));
-    return animate(close?920:720,p => {
-      const q=smooth(p);
-      zoom=close?q:1-q;
-      angle=startAngle+angleChange*q;
-      tilt=startTilt+(endTilt-startTilt)*q;
+    return animate(close?740:660,p => {
+      // Settle the face slightly ahead of the final push. On exit, let the
+      // browser UI disappear before pulling the camera away from the glass.
+      const turn=close?between(p,0,.78):between(p,.34,1);
+      zoom=close?between(p,.025,1):1-between(p,.13,1);
+      screenZoom=close?zoom:1-between(p,0,.92);
+      angle=startAngle+angleChange*turn;
+      tilt=startTilt+(endTilt-startTilt)*turn;
+      if (!close) page.classList.toggle('returning', p>=.68);
     });
   }
 
   let pendingRotation = 0;
   function rotateModel({yaw,pitch}) {
-    interrupted=true;
-    power=1;
+    phosphor=1;
     tilt=pitch;
     angle=yaw;
     if (pendingRotation) return;
+    cancelAnimationFrame(animationFrame);
+    animationFrame=0;
+    finishAnimation?.();
+    finishAnimation=undefined;
     pendingRotation=requestAnimationFrame(() => {
       pendingRotation=0;
-      render();
+      if (!animationFrame) render();
     });
   }
 
@@ -719,12 +783,12 @@ function makeModel() {
     }
     resize();
     await animate(1160,p => {
-      if (interrupted) return;
-      power=Math.max(0,Math.min(1,(p-.18)/.19));
-      const q=Math.max(0,(p-.20)/.80);
-      const rock=Math.sin(q*Math.PI)**2;
-      angle=q>=1?0:-.070*rock;
-      tilt=q>=1?0:.038*rock;
+      beam=between(p,.12,.32);
+      phosphor=between(p,.25,.58);
+      const q=clamp((p-.14)/.86);
+      const rock=q===1?0:Math.sin(q*Math.PI)**2;
+      angle=-.070*rock;
+      tilt=.038*rock;
     });
   }
   function hit(clientX,clientY) {
