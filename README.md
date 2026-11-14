@@ -11,7 +11,7 @@ Single static page (`index.html` + `assets/`), no build step. Hosted on AWS Ampl
 
 ## Menu animation
 
-The enhanced path keeps the photo at a fixed layout size and animates its uniform transform and a rounded clipping window. Cover cropping, the separate 760 ms card / 900 ms zoom timings, and CSS transition reversal shortening are preserved. Keyframes are prepared at input time with a subpixel interpolation tolerance; there is no JavaScript frame loop or layout read on menu toggles. Layout is measured only at initialization and when viewport/image dimensions change.
+The enhanced path keeps the photo at a fixed layout size and animates its uniform transform and a rounded clipping window. Cover cropping, the separate 675 ms card / 800 ms zoom timings, and CSS transition reversal shortening are preserved. Keyframes are prepared at input time with a subpixel interpolation tolerance; there is no JavaScript frame loop or layout read on menu toggles. Layout is measured only at initialization and when viewport/image dimensions change.
 
 Filter and navigation transitions remain native CSS. Reduced-motion preferences and browsers without the required APIs use the original CSS animation. If the image loads during a fallback transition, enhancement waits until that transition has finished.
 
