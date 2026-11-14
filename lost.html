@@ -19,7 +19,7 @@
 
     <div class="message">
       <h1>Page not found.</h1>
-      <a class="safety" href="./"><span aria-hidden="true"></span> Back to Home</a>
+      <a class="safety" href="./">Back to Home</a>
     </div>
 
     <section class="crt" id="crt" aria-label="Lost and Found browser" inert>
@@ -32,7 +32,7 @@
             <button type="button" disabled aria-label="Forward">▹</button>
             <button type="button" data-action="retry" aria-label="Reload">↻</button>
             <button type="button" data-action="home" aria-label="Home">⌂</button>
-            <span class="address">https://zyulux.com/</span>
+            <span class="address"><span class="address-origin"></span><span class="address-path">/lost.html</span></span>
           </div>
           <div class="document">
             <div class="code" role="img" aria-label="404"></div>
@@ -49,6 +49,7 @@
         </div>
       </div>
     </section>
+    <button class="return-to-model" type="button" aria-controls="crt" hidden>Back to the Mac</button>
   </main>
   <script type="module" src="assets/lost.js"></script>
 </body>

@@ -3,6 +3,13 @@ const sceneElement = document.querySelector('#scene');
 const computer = document.querySelector('.computer');
 const crt = document.querySelector('#crt');
 const message = document.querySelector('.message');
+const returnToModel = document.querySelector('.return-to-model');
+const address = crt.querySelector('.address');
+const {origin, pathname, search, hash, href} = location;
+address.querySelector('.address-origin').textContent = origin;
+address.querySelector('.address-path').textContent = pathname + search + hash;
+address.title = href;
+address.setAttribute('aria-label', href);
 const commands = crt.querySelector('.commands');
 const progress = crt.querySelector('.progress');
 const result = crt.querySelector('.result');
@@ -57,6 +64,7 @@ let model;
 let phase = 'wide';
 let retryCount = 0;
 let busy = false;
+let operation = 0;
 let pointer;
 let ignoreNextClick = false;
 const pose = {yaw:-.54, pitch:.20};
@@ -73,13 +81,16 @@ async function openScreen() {
   page.classList.replace('zooming', 'expanded');
   crt.inert = false;
   phase = 'close';
-  crt.querySelector('.home').focus({preventScroll:true});
+  returnToModel.hidden = false;
+  returnToModel.focus({preventScroll:true});
 }
 
 async function closeScreen() {
-  if (phase !== 'close' || busy) return;
+  if (phase !== 'close') return;
   phase = 'moving';
+  returnToModel.hidden = true;
   crt.inert = true;
+  resetScreen();
   page.classList.replace('expanded', 'zooming');
   if (model) await model.move(false);
   page.classList.remove('zooming');
@@ -98,14 +109,28 @@ function setSearching(label) {
   crt.setAttribute('aria-busy','true');
 }
 
+function resetScreen() {
+  operation++;
+  crt.classList.remove('powering-off');
+  result.textContent = '';
+  status.textContent = 'Document: 404 Not Found';
+  commands.hidden = false;
+  progress.hidden = true;
+  crt.removeAttribute('aria-busy');
+  busy = false;
+}
+
 async function retry() {
   if (phase !== 'close' || busy) return;
+  const current = ++operation;
   setSearching('Searching the web…');
   await wait(1150);
+  if (current !== operation) return;
   retryCount++;
   if (retryCount % 2 === 0) {
     crt.classList.add('powering-off');
     await wait(440);
+    if (current !== operation) return;
     crt.classList.remove('powering-off');
   }
   result.textContent = retryCount % 2 ? 'Checked under the couch. Just crumbs.' : 'Still no sign of that page.';
@@ -121,22 +146,18 @@ async function goHome(event) {
   if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
   event.preventDefault();
   if (phase !== 'close' || busy) return;
+  const current = ++operation;
   setSearching('Heading home…');
   await wait(850);
+  if (current !== operation) return;
   crt.classList.add('powering-off');
   await wait(330);
+  if (current !== operation) return;
   location.assign(new URL('./', location.href));
 }
 
 addEventListener('pageshow', event => {
-  if (!event.persisted || !crt.classList.contains('powering-off')) return;
-  crt.classList.remove('powering-off');
-  result.textContent = '';
-  status.textContent = 'Document: 404 Not Found';
-  commands.hidden = false;
-  progress.hidden = true;
-  crt.removeAttribute('aria-busy');
-  busy = false;
+  if (event.persisted && busy) resetScreen();
 });
 
 computer.addEventListener('click', event => {
@@ -180,6 +201,7 @@ computer.addEventListener('keydown', event => {
   model.rotate(pose);
 });
 
+returnToModel.addEventListener('click', closeScreen);
 crt.querySelector('.close').addEventListener('click', closeScreen);
 crt.querySelector('[data-action=back]').addEventListener('click', closeScreen);
 crt.querySelectorAll('[data-action=retry]').forEach(button => button.addEventListener('click', retry));
