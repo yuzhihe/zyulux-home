@@ -30,37 +30,24 @@ function pixelArt(rows, ink) {
   return canvas;
 }
 
-function drawHandCursor() {
-  const pixels = [
-    '...##..........',
-    '..#++#.........',
-    '..#++#.........',
-    '..#++#.........',
-    '..#++####......',
-    '..#++#++###....',
-    '..#++#++#++##..',
-    '..#++#++#++#+#.',
-    '###++#++#++#+#.',
-    '#++++++++++++#.',
-    '.#+++++++++++#.',
-    '..#+++++++++#..',
-    '...#++++++++#..',
-    '....#++++++#...',
-    '....#++++++#...',
-    '....########...',
-  ];
-  const canvas = document.createElement('canvas');
-  canvas.width = pixels[0].length;
-  canvas.height = pixels.length;
-  const ctx = canvas.getContext('2d');
-  const colors = {'#':'#202625','+':'#f0f2e5'};
-  pixels.forEach((row, y) => [...row].forEach((pixel, x) => {
-    if (pixel === '.') return;
-    ctx.fillStyle = colors[pixel];
-    ctx.fillRect(x,y,1,1);
-  }));
-  return canvas;
-}
+const hand = [
+  '...##..........',
+  '..#++#.........',
+  '..#++#.........',
+  '..#++#.........',
+  '..#++####......',
+  '..#++#++###....',
+  '..#++#++#++##..',
+  '..#++#++#++#+#.',
+  '###++#++#++#+#.',
+  '#++++++++++++#.',
+  '.#+++++++++++#.',
+  '..#+++++++++#..',
+  '...#++++++++#..',
+  '....#++++++#...',
+  '....#++++++#...',
+  '....########...',
+];
 
 const number = digits['4'].map((row, y) => [row, digits['0'][y], row].join('0'));
 crt.querySelector('.code').append(pixelArt(number, '#595b59'));
@@ -79,12 +66,12 @@ const wait = ms => new Promise(resolve => setTimeout(resolve, reduced.matches ? 
 async function openScreen() {
   if (phase !== 'wide') return;
   phase = 'moving';
+  computer.inert = true;
   page.classList.add('zooming');
   message.inert = true;
   if (model) await model.move(true);
   page.classList.replace('zooming', 'expanded');
   crt.inert = false;
-  computer.inert = true;
   phase = 'close';
   crt.querySelector('.home').focus({preventScroll:true});
 }
@@ -108,6 +95,7 @@ function setSearching(label) {
   status.textContent = label;
   commands.hidden = true;
   progress.hidden = false;
+  crt.setAttribute('aria-busy','true');
 }
 
 async function retry() {
@@ -124,11 +112,13 @@ async function retry() {
   status.textContent = 'Document: 404 Not Found';
   commands.hidden = false;
   progress.hidden = true;
+  crt.removeAttribute('aria-busy');
   busy = false;
   crt.querySelector('.commands button').focus({preventScroll:true});
 }
 
 async function goHome(event) {
+  if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
   event.preventDefault();
   if (phase !== 'close' || busy) return;
   setSearching('Heading home…');
@@ -145,6 +135,7 @@ addEventListener('pageshow', event => {
   status.textContent = 'Document: 404 Not Found';
   commands.hidden = false;
   progress.hidden = true;
+  crt.removeAttribute('aria-busy');
   busy = false;
 });
 
@@ -153,9 +144,10 @@ computer.addEventListener('click', event => {
   openScreen();
 });
 computer.addEventListener('pointerdown', event => {
-  if (!event.isPrimary || event.button !== 0) return;
-  ignoreNextClick = false;
-  pointer = {x:event.clientX, y:event.clientY, ...pose, id:event.pointerId};
+  if (phase !== 'wide' || !event.isPrimary || event.button !== 0) return;
+  ignoreNextClick = Boolean(model && !model.hit(event.clientX,event.clientY));
+  if (ignoreNextClick) return;
+  pointer = {x:event.clientX, y:event.clientY, id:event.pointerId};
   computer.setPointerCapture(event.pointerId);
 });
 computer.addEventListener('pointermove', event => {
@@ -164,8 +156,10 @@ computer.addEventListener('pointermove', event => {
   const dy = event.clientY - pointer.y;
   if (Math.hypot(dx, dy) > 6) ignoreNextClick = true;
   if (ignoreNextClick && model) {
-    pose.yaw = (pointer.yaw + dx * .012) % (2 * Math.PI);
-    pose.pitch = limitPitch(pointer.pitch + dy * .009);
+    pose.yaw = (pose.yaw + dx * .012) % (2 * Math.PI);
+    pose.pitch = limitPitch(pose.pitch + dy * .009);
+    pointer.x = event.clientX;
+    pointer.y = event.clientY;
     model.rotate(pose);
   }
 });
@@ -205,9 +199,6 @@ function makeModel() {
   const screenY = 1.94;
   const screenWidth = 1.385;
   const screenHeight = 1.02;
-  const numeral = pixelArt(number, '#172022');
-  const expression = pixelArt(face, '#3b4443');
-  const hand = drawHandCursor();
   const grain = document.createElement('canvas');
   grain.width = grain.height = 96;
   const grainContext = grain.getContext('2d');
@@ -221,6 +212,7 @@ function makeModel() {
   grainContext.putImageData(pixels,0,0);
   const texture = ctx.createPattern(grain,'repeat');
   let width, height, centerX, centerY, size, ratio, project;
+  let hitFaces = [];
   let zoom = 0;
   let angle = 0;
   let tilt = 0;
@@ -291,6 +283,29 @@ function makeModel() {
     ctx.restore();
   }
 
+  function screenPixels(rows, colors, map, x, y, w, h) {
+    const stepX=w/rows[0].length, stepY=h/rows.length;
+    for (const [pixel, color] of Object.entries(colors)) {
+      ctx.beginPath();
+      rows.forEach((row,j)=>{
+        for (let i=0;i<row.length;) {
+          if (row[i] !== pixel) { i++; continue; }
+          const left=x+i*stepX;
+          while (row[i] === pixel) i++;
+          const right=x+i*stepX;
+          const top=y-j*stepY, bottom=top-stepY;
+          ctx.moveTo(...project(...map(left,top)));
+          ctx.lineTo(...project(...map(right,top)));
+          ctx.lineTo(...project(...map(right,bottom)));
+          ctx.lineTo(...project(...map(left,bottom)));
+          ctx.closePath();
+        }
+      });
+      ctx.fillStyle=color;
+      ctx.fill();
+    }
+  }
+
   function drawDisplay(map) {
     const outer = [-.85,1.28,1.70,1.31];
     plate(map,...outer,.074,gradient(map,...outer,['#6f6b60','#9b9587','#d9d2c1']));
@@ -305,22 +320,31 @@ function makeModel() {
     plate(map,...display,.037,gradient(map,...display,lit?
       ['#c7d1c9','#e0e6dc','#ced7ce']:['#afb9b6','#525b57','#272a2a']));
 
-    const points = [[x,y+screenHeight],[x+screenWidth,y+screenHeight],[x,y]].map(p=>project(...map(...p)));
-    const [[ax,ay],[bx,by],[cx,cy]]=points;
     ctx.save();
     shape(map,...display,.037);
     ctx.clip();
-    ctx.transform(bx-ax,by-ay,cx-ax,cy-ay,ax,ay);
+    const art = (rows, colors, left, top, w, h) =>
+      screenPixels(rows,colors,map,x+left*screenWidth,y+(1-top)*screenHeight,w*screenWidth,h*screenHeight);
     if (lit) {
-      ctx.imageSmoothingEnabled = false;
-      ctx.drawImage(numeral,.276,.273,.447,.226);
-      ctx.drawImage(expression,.455,.543,.09,.122);
-      ctx.drawImage(hand,.75,.59,.146,.211);
-      ctx.fillStyle='#576f7822';
-      if (zoom < .7) for(let i=1;i<42;i++) ctx.fillRect(0,i/42,1,.003);
+      art(number,{'1':'#172022'},.276,.273,.447,.226);
+      art(face,{'1':'#3b4443'},.455,.543,.09,.122);
+      if (zoom < .72) {
+        ctx.globalAlpha=Math.min(1,(.72-zoom)/.24);
+        art(hand,{'#':'#202625','+':'#f0f2e5'},.73,.57,.14,.204);
+        ctx.globalAlpha=1;
+      }
+      ctx.beginPath();
+      for (let i=1;i<42;i++) {
+        const line=y+i*screenHeight/42;
+        ctx.moveTo(...project(...map(x,line)));
+        ctx.lineTo(...project(...map(x+screenWidth,line)));
+      }
+      ctx.strokeStyle='#576f7820';
+      ctx.lineWidth=.65;
+      ctx.stroke();
     } else if (power > 0) {
-      ctx.fillStyle='#eafeff';
-      ctx.fillRect((1-power*.89)/2,.497,power*.89,.006);
+      const lineWidth=screenWidth*power*.89;
+      plate(map,-lineWidth/2,screenY-.003,lineWidth,.006,0,'#eafeff');
     }
     ctx.restore();
   }
@@ -350,14 +374,8 @@ function makeModel() {
       const scale=focal/Math.max(.025,depth);
       return [mix(centerX,width/2,t)+rx*scale,mix(centerY,height/2,t)-py*scale];
     };
-    if (zoom > .82) {
-      ctx.save();
-      ctx.globalAlpha=(zoom-.82)/.18;
-      ctx.fillStyle='#777368';
-      ctx.fillRect(0,0,width,height);
-      ctx.restore();
-    }
     shadow();
+    hitFaces = [];
 
     function solid(inset,base,high,depth,rounding) {
       const halfWidth=1.035-inset;
@@ -369,8 +387,19 @@ function makeModel() {
         const surface = (u,v)=>map(u,v,d);
         const half=normal[0]?halfDepth:halfWidth;
         const box=normal[1] ? [-halfWidth,-halfDepth,2*halfWidth,2*halfDepth] : [-half,base,2*half,high-base];
+        if (zoom === 0) {
+          const [x,y,w,h]=box;
+          hitFaces.push([[x,y],[x+w,y],[x+w,y+h],[x,y+h]].map(([u,v])=>project(...surface(u,v))));
+        }
         const colors = base < .1 ? [palette[1],palette[2]] : palette;
-        plate(surface,...box,rounding,gradient(surface,...box,colors));
+        const flatFace=gradient(surface,...box,colors);
+        shape(surface,...box,rounding);
+        ctx.fillStyle=flatFace;
+        ctx.fill();
+        ctx.lineJoin='round';
+        ctx.lineWidth=1.15;
+        ctx.strokeStyle=flatFace;
+        ctx.stroke();
         plate(surface,...box,rounding,texture);
         if (base < .1) {
           if (detail === 'front') {
@@ -408,9 +437,9 @@ function makeModel() {
         }
       }
     }
-    if (eye[1] >= .195) solid(0,.014,.195,0,.049);
-    solid(.024,.18,2.77,0,.067);
-    if (eye[1] < .195) solid(0,.014,.195,0,.049);
+    if (eye[1] >= .195) solid(0,.014,.195,0,.019);
+    solid(.024,.18,2.77,0,.026);
+    if (eye[1] < .195) solid(0,.014,.195,0,.019);
 
     if (zoom === 1) {
       page.style.setProperty('--crt-w', (closeHeight*screenWidth/screenHeight-1)+'px');
@@ -500,7 +529,18 @@ function makeModel() {
       }
     });
   }
-  return {move,rotate:rotateModel,boot};
+  function hit(clientX,clientY) {
+    const bounds=canvas.getBoundingClientRect();
+    const x=clientX-bounds.left,y=clientY-bounds.top;
+    return hitFaces.some(points=>{
+      const sides=points.map(([ax,ay],i)=>{
+        const [bx,by]=points[(i+1)%points.length];
+        return (bx-ax)*(y-ay)-(by-ay)*(x-ax);
+      });
+      return sides.every(side=>side>=0) || sides.every(side=>side<=0);
+    });
+  }
+  return {move,rotate:rotateModel,boot,hit};
 }
 
 model = makeModel();
