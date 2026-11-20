@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { DynamoDBClient, PutItemCommand, QueryCommand, UpdateItemCommand } from '@aws-sdk/client-dynamodb';
+import { DynamoDBClient, GetItemCommand, PutItemCommand, QueryCommand, UpdateItemCommand } from '@aws-sdk/client-dynamodb';
 import { DeleteObjectCommand, GetObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import { GetSecretValueCommand, SecretsManagerClient } from '@aws-sdk/client-secrets-manager';
 import { createHandler } from './handler.mjs';
@@ -85,6 +85,16 @@ const store = {
         height: number(frame.height)
       }
     }));
+  },
+
+  async hasFrame(id) {
+    const { Item } = await db.send(new GetItemCommand({
+      TableName,
+      Key: key('frames', id),
+      ConsistentRead: true,
+      ProjectionExpression: 'pk'
+    }));
+    return Boolean(Item);
   },
 
   async putImage(id, size, bytes) {

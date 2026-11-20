@@ -19,6 +19,7 @@ function fixture() {
     getSecret: async () => secret,
     listFrames: async () => ({ frames, next: null }),
     putFrame: async frame => { frames.push(frame); },
+    hasFrame: async id => frames.some(frame => frame.id === id),
     putImage: async (id, size, bytes) => images.set(`${id}/${size}`, bytes),
     readImage: async (id, size) => images.get(`${id}/${size}`),
     deleteImage: async (id, size) => images.delete(`${id}/${size}`)
@@ -36,12 +37,12 @@ function fixture() {
     });
   };
   const signIn = value => send('POST', '/session', { body: JSON.stringify({ password: value }) });
-  const publish = (token, bytes = photo) => {
+  const publish = (token, bytes = photo, type = 'image/webp') => {
     const body = new FormData();
     body.set('title', 'A photograph');
     body.set('location', 'Scotland');
     body.set('alt', 'Cloud above a green ridge');
-    body.set('image', new Blob([bytes], { type: 'image/webp' }), 'photo.webp');
+    body.set('image', new Blob([bytes], { type }), 'photograph');
     return send('POST', '/frames', { body, headers: token ? { Authorization: `Bearer ${token}` } : {} });
   };
   return { frames, images, store, send, signIn, publish, tick: ms => { timestamp += ms; } };
@@ -99,4 +100,45 @@ test('a failed image write does not publish an incomplete work', async () => {
   assert.equal((await f.publish(token)).statusCode, 503);
   assert.equal(f.frames.length, 0);
   assert.equal(f.images.size, 0);
+});
+
+test('a readable JPEG with a decoder warning uploads, while a truncated JPEG is rejected', async () => {
+  const f = fixture();
+  const { token } = JSON.parse((await f.signIn(password)).body);
+  const jpeg = await readFile(new URL('../assets/skye-alt.jpg', import.meta.url));
+  // Extra bytes before the first JPEG segment trigger a libjpeg warning.
+  const withWarning = Buffer.concat([jpeg.subarray(0, 2), Buffer.from([0xa0, 0xb1, 0xc2]), jpeg.subarray(2)]);
+  assert.equal((await f.publish(token, withWarning, 'image/jpeg')).statusCode, 201);
+  assert.equal((await f.publish(token, jpeg.subarray(0, -3000), 'image/jpeg')).statusCode, 422);
+  assert.equal(f.frames.length, 1);
+});
+
+test('a confirmed archive write failure removes both image variants', async () => {
+  const f = fixture();
+  const { token } = JSON.parse((await f.signIn(password)).body);
+  f.store.putFrame = async () => { throw new Error('Write rejected'); };
+  assert.equal((await f.publish(token)).statusCode, 503);
+  assert.equal(f.frames.length, 0);
+  assert.equal(f.images.size, 0);
+});
+
+test('an archive write that committed despite an error is returned as published', async () => {
+  const f = fixture();
+  const { token } = JSON.parse((await f.signIn(password)).body);
+  const putFrame = f.store.putFrame;
+  f.store.putFrame = async frame => {
+    await putFrame(frame);
+    throw new Error('Response lost');
+  };
+  assert.equal((await f.publish(token)).statusCode, 201);
+  assert.equal(f.frames.length, 1);
+  assert.equal(f.images.size, 2);
+});
+
+test('image variants are retained if archive write status cannot be verified', async () => {
+  const f = fixture();
+  const { token } = JSON.parse((await f.signIn(password)).body);
+  f.store.putFrame = f.store.hasFrame = async () => { throw new Error('Archive unreachable'); };
+  assert.equal((await f.publish(token)).statusCode, 503);
+  assert.equal(f.images.size, 2);
 });

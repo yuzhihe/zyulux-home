@@ -35,7 +35,7 @@ function requestBody(event, limit) {
 async function prepareImages(file) {
   if (!file || typeof file === 'string' || !imageTypes.has(file.type) || !file.size || file.size > maxBytes) return null;
   const input = Buffer.from(await file.arrayBuffer());
-  const image = sharp(input, { limitInputPixels: 60_000_000, failOn: 'warning' });
+  const image = sharp(input, { limitInputPixels: 60_000_000, failOn: 'error' });
   const metadata = await image.metadata();
   if (!imageFormats.has(metadata.format) || (metadata.pages ?? 1) !== 1) return null;
   const normalized = image.autoOrient().flatten({ background: '#111210' }).toColourspace('srgb');
@@ -108,14 +108,32 @@ export function createHandler(store, { now = Date.now, onError = console.error }
     const id = `${now()}-${randomUUID()}`;
     const frame = { id, title, location, alt, width: images.width, height: images.height };
     const variants = ['thumb', 'full'];
+    const deleteVariants = async () => {
+      const deletes = await Promise.allSettled(variants.map(size => store.deleteImage(id, size)));
+      for (const result of deletes) {
+        if (result.status === 'rejected') onError(result.reason);
+      }
+    };
     const writes = await Promise.allSettled(variants.map(size => store.putImage(id, size, images[size])));
     const failed = writes.find(write => write.status === 'rejected');
     if (failed) {
-      await Promise.allSettled(variants.map(size => store.deleteImage(id, size)));
+      await deleteVariants();
       throw failed.reason;
     }
     // Only add the public archive entry once both immutable images are readable.
-    await store.putFrame(frame);
+    try {
+      await store.putFrame(frame);
+    } catch (error) {
+      // DynamoDB can commit a write even if the caller receives an error.
+      const published = await store.hasFrame(id).catch(readError => {
+        onError(readError);
+        throw error;
+      });
+      if (!published) {
+        await deleteVariants();
+        throw error;
+      }
+    }
     return json(201, { frame });
   }
 

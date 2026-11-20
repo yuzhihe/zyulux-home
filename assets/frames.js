@@ -9,6 +9,8 @@ const archiveStatus = byId('archive-status');
 const loadMore = byId('load-more');
 const signIn = byId('sign-in');
 const upload = byId('upload');
+const publishButton = upload.querySelector('[type=submit]');
+const lockButton = byId('sign-out');
 const studioStatus = byId('studio-status');
 const password = byId('studio-password');
 let activePhoto;
@@ -96,9 +98,9 @@ function renderPhoto(frame) {
 
 async function request(path, options) {
   const response = await fetch(`${apiBase}${path}`, options);
-  const data = await response.json();
-  if (!response.ok) {
-    const error = new Error(data.error || 'The archive is temporarily unavailable.');
+  const data = await response.json().catch(() => null);
+  if (!response.ok || !data) {
+    const error = new Error(data?.error || data?.message || 'The archive is temporarily unavailable. Try again.');
     error.status = response.status;
     throw error;
   }
@@ -112,7 +114,9 @@ async function loadPhotos() {
     const { frames, next } = await request(`/frames${query}`);
     const known = new Set(Array.from(works.children, figure => figure.dataset.id));
     const additions = frames.filter(frame => !known.has(frame.id)).map(renderPhoto);
-    works.lastElementChild.before(...additions);
+    const staticWork = works.querySelector(':scope > figure:not([data-id])');
+    if (staticWork) staticWork.before(...additions);
+    else works.append(...additions);
     cursor = next || '';
     loadMore.hidden = !cursor;
     loadMore.firstChild.textContent = 'More photographs ';
@@ -132,6 +136,7 @@ function lockStudio(message = '') {
   token = '';
   upload.hidden = true;
   upload.reset();
+  publishButton.disabled = lockButton.disabled = false;
   signIn.hidden = !apiBase;
   studioStatus.textContent = message;
   if (studio.open && apiBase) password.focus();
@@ -148,7 +153,7 @@ studio.addEventListener('close', () => {
   signIn.reset();
   lockStudio();
 });
-byId('sign-out').addEventListener('click', () => lockStudio());
+lockButton.addEventListener('click', () => lockStudio());
 
 signIn.addEventListener('submit', async event => {
   event.preventDefault();
@@ -197,8 +202,10 @@ async function prepareFile(file) {
     context.fillStyle = '#111210';
     context.fillRect(0, 0, canvas.width, canvas.height);
     context.drawImage(image, 0, 0, canvas.width, canvas.height);
-    const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', .91));
-    if (blob && blob.size <= maxBytes) return blob;
+    for (const quality of [.91, .82]) {
+      const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', quality));
+      if (blob && blob.size <= maxBytes) return blob;
+    }
   } catch {
     // Some browsers cannot decode a phone's original format.
   } finally {
@@ -209,10 +216,8 @@ async function prepareFile(file) {
 
 upload.addEventListener('submit', async event => {
   event.preventDefault();
-  const submit = upload.querySelector('[type=submit]');
-  const lock = byId('sign-out');
   const session = token;
-  submit.disabled = lock.disabled = true;
+  publishButton.disabled = lockButton.disabled = true;
   studioStatus.textContent = 'Preparing photograph…';
   try {
     const file = byId('upload-image').files[0];
@@ -236,7 +241,7 @@ upload.addEventListener('submit', async event => {
     if (error.status === 401) lockStudio('Session expired. Unlock Studio to continue.');
     else studioStatus.textContent = error.message || 'Publishing failed. Try again.';
   } finally {
-    submit.disabled = lock.disabled = false;
+    if (session === token) publishButton.disabled = lockButton.disabled = false;
   }
 });
 

@@ -84,7 +84,7 @@ Resources:
               Action: [s3:GetObject, s3:PutObject, s3:DeleteObject]
               Resource: !Sub '${Photos.Arn}/frames/*'
             - Effect: Allow
-              Action: [dynamodb:Query, dynamodb:PutItem, dynamodb:UpdateItem]
+              Action: [dynamodb:Query, dynamodb:GetItem, dynamodb:PutItem, dynamodb:UpdateItem]
               Resource: !GetAtt Archive.Arn
             - Effect: Allow
               Action: secretsmanager:GetSecretValue
