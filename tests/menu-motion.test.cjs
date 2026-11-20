@@ -36,6 +36,7 @@ function fixture(W=390,H=844,dpr=1) {
   const create=vm.runInNewContext(source+';createLandscapeMotion',context);
   const motion=create(stage,landscape,image,false);
   return {motion,records,document,image,landscape,viewport,listeners,classes,
+    setDpr:value=>{context.window.devicePixelRatio=value;},
     resize:()=>observer.callback(),get reads(){return reads;},get removed(){return removed;}};
 }
 
@@ -83,6 +84,33 @@ for(const [W,H,dpr] of [[375,667,3],[390,844,3],[412,915,2.625],[1363,936,1],[84
     assert.equal(f.reads,2,'no layout reads while preparing or running a toggle');
   });
 }
+
+test('full transitions reuse keyframes until the viewport or pixel ratio changes',()=>{
+  const f=fixture();
+  const play=open=>{
+    f.motion.setOpen(open);
+    const [image,clip]=f.records.slice(-2);
+    f.document.timeline.currentTime+=800;
+    image.onfinish();
+    return [image.frames,clip.frames];
+  };
+  const initial=play(true);
+  play(false);
+  const repeat=play(true);
+  assert.equal(repeat[0],initial[0]);
+  assert.equal(repeat[1],initial[1]);
+  play(false);
+  f.setDpr(3);
+  const highDpr=play(true);
+  assert.notEqual(highDpr[0],initial[0]);
+  assert.notEqual(highDpr[1],initial[1]);
+  play(false);
+  f.viewport.W=412;
+  f.resize();
+  const resized=play(true);
+  assert.notEqual(resized[0],highDpr[0]);
+  assert.notEqual(resized[1],highDpr[1]);
+});
 
 test('rapid reversals start at the currently displayed position and cancel superseded work',()=>{
   const f=fixture();f.motion.setOpen(true);let currentTime=0;

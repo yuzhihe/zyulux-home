@@ -2,7 +2,7 @@
 
 Personal homepage served at https://zyulux.com.
 
-Single static page (`index.html` + `assets/`), no build step. Hosted on AWS Amplify (us-west-2), connected to this repo: anything merged into `master` deploys to production automatically.
+Static frontend hosted on AWS Amplify (us-west-2). Anything merged into `master` deploys to production automatically.
 
 ## Hosting
 
@@ -11,7 +11,7 @@ Single static page (`index.html` + `assets/`), no build step. Hosted on AWS Ampl
 
 ## Menu animation
 
-The enhanced path keeps the photo at a fixed layout size and animates its uniform transform and a rounded clipping window. Cover cropping, the separate 675 ms card / 800 ms zoom timings, and CSS transition reversal shortening are preserved. Keyframes are prepared at input time with a subpixel interpolation tolerance; there is no JavaScript frame loop or layout read on menu toggles. Layout is measured only at initialization and when viewport/image dimensions change.
+The enhanced path keeps the photo at a fixed layout size and animates its uniform transform and a rounded clipping window. Cover cropping, the separate 675 ms card / 800 ms zoom timings, and CSS transition reversal shortening are preserved. Keyframes use a subpixel interpolation tolerance and are reused for full transitions at the same dimensions and pixel ratio. There is no JavaScript frame loop or layout read on menu toggles. Layout is measured at initialization and when viewport or image dimensions change.
 
 Filter and navigation transitions remain native CSS. Reduced-motion preferences and browsers without the required APIs use the original CSS animation. If the image loads during a fallback transition, enhancement waits until that transition has finished.
 
@@ -22,3 +22,38 @@ node --test tests/menu-motion.test.cjs
 ```
 
 Tests cover cover-crop geometry at multiple viewport sizes and pixel ratios, rapid reversals, delayed playback, resize/source changes, cleanup, late image loading, reduced motion, and native fallback. For visual changes, also compare intermediate frames and endpoints with the previous revision in a browser. A cloud/background browser's throttled frame intervals do not establish real-device FPS.
+
+## Frames
+
+The public archive is at `/frames.html`. The two initial works use the existing Mount Temple and Isle of Skye photographs. The gallery works as a static page before the AWS API is connected. The Studio button in its footer opens the password prompt once the API is configured.
+
+The SAM template in `frames-api/template.yml` creates an HTTP API, a Lambda function, a private S3 bucket for images, and a DynamoDB archive. The Lambda verifies the owner password and issues a 30-minute upload session held in browser memory. It converts photographs to WebP for the archive and removes embedded metadata. Uploaded photographs are public once published.
+
+### Connect Studio to Amplify
+
+With the AWS CLI and AWS SAM CLI configured for the Amplify account, create a Secrets Manager secret in `us-west-2`. In Bash, enter the password at the hidden prompt. The command writes the derived password hash and session signing key straight to Secrets Manager.
+
+```bash
+read -rs -p 'Studio password (at least 16 characters): ' studio_password
+printf '\n'
+printf '%s' "$studio_password" | node frames-api/make-secret.mjs |
+  aws secretsmanager create-secret --region us-west-2 --name zyulux/frames/studio \
+    --secret-string file:///dev/stdin --query ARN --output text
+unset studio_password
+```
+
+From the repository root, build and deploy the stack using the secret ARN returned above. The container build uses the Lambda platform for the native image dependency. For an Amplify preview on another domain, deploy a separate stack with `SiteOrigin` set to that preview origin.
+
+```bash
+sam build --use-container --template-file frames-api/template.yml
+sam deploy --guided --region us-west-2 --stack-name zyulux-frames
+```
+
+Set the Amplify branch environment variable `FRAMES_API_URL` to the stack's `FramesApiUrl` output, then run a new Amplify build. The URL is public configuration. Keep the password and signing key in Secrets Manager. To rotate them, generate a fresh secret payload with the same helper and update the existing secret. The function refreshes the secret within one minute.
+
+Run the API tests after installing its dependencies:
+
+```bash
+npm ci --prefix frames-api
+node --test tests/frames-api.test.mjs
+```

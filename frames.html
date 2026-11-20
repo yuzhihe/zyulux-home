@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#111210">
+  <meta name="description" content="Frames, a photographic archive by zyulux.">
+  <title>Frames — zyulux</title>
+  <link rel="stylesheet" href="./assets/frames.css">
+  <script type="module" src="./assets/frames.js"></script>
+</head>
+<body>
+  <header class="site-header shell">
+    <a class="wordmark" href="./" aria-label="zyulux home">zyulux<span>.</span></a>
+    <a class="small-link" href="#archive">Archive <span aria-hidden="true">↓</span></a>
+  </header>
+
+  <main class="shell">
+    <div class="intro">
+      <h1>Frames</h1>
+      <p>What remains when <br>the moment has passed?</p>
+    </div>
+
+    <figure class="feature">
+      <a class="photo" href="./assets/mt-temple.webp">
+        <img src="./assets/frames/mount-temple-1280.webp"
+          srcset="./assets/frames/mount-temple-640.webp 640w, ./assets/frames/mount-temple-1280.webp 1280w, ./assets/mt-temple.webp 2560w"
+          sizes="(max-width: 730px) 92vw, (max-width: 1600px) 75vw, 1200px" width="2560" height="1440" fetchpriority="high"
+          alt="The first light touches a snowy summit above a dark forest.">
+      </a>
+      <figcaption>
+        <h2>Mount Temple</h2>
+        <p>Alberta, Canada</p>
+      </figcaption>
+    </figure>
+
+    <section id="archive" class="archive" aria-labelledby="archive-title">
+      <h2 id="archive-title">Archive</h2>
+      <p id="archive-status" class="form-status" role="status" hidden></p>
+      <div class="works" id="works">
+        <figure>
+          <a class="photo" href="./assets/skye-alt.jpg">
+            <img src="./assets/frames/skye-960.webp" srcset="./assets/frames/skye-960.webp 960w, ./assets/skye-alt.jpg 2200w"
+              sizes="(max-width: 730px) 92vw, (max-width: 1600px) 55vw, 830px" width="2200" height="1464"
+              loading="lazy" decoding="async" alt="Low clouds hang over a green ridge on the Isle of Skye.">
+          </a>
+          <figcaption>
+            <h3>Under the weather</h3>
+            <p>Isle of Skye, Scotland</p>
+          </figcaption>
+        </figure>
+      </div>
+      <button id="load-more" class="small-link" type="button" hidden>More photographs <span aria-hidden="true">↓</span></button>
+    </section>
+  </main>
+
+  <footer class="site-footer shell">
+    <a class="small-link" href="./">← Home</a>
+    <button class="small-link" id="studio-toggle" type="button" hidden>Studio</button>
+  </footer>
+
+  <dialog id="viewer" class="viewer" aria-labelledby="viewer-title">
+    <div class="viewer-header">
+      <p id="viewer-position" aria-live="polite"></p>
+      <form method="dialog"><button class="small-link" autofocus>Close <span aria-hidden="true">×</span></button></form>
+    </div>
+    <figure>
+      <img id="viewer-image" alt="">
+      <figcaption>
+        <div>
+          <h2 id="viewer-title"></h2>
+          <p id="viewer-location"></p>
+        </div>
+        <div class="viewer-nav">
+          <button id="viewer-prev" type="button" aria-label="Previous photograph">←</button>
+          <button id="viewer-next" type="button" aria-label="Next photograph">→</button>
+        </div>
+      </figcaption>
+    </figure>
+  </dialog>
+
+  <dialog id="studio" class="studio" aria-labelledby="studio-title">
+    <div class="studio-header">
+      <h2 id="studio-title">Studio</h2>
+      <form method="dialog"><button class="small-link">Close <span aria-hidden="true">×</span></button></form>
+    </div>
+    <p id="studio-status" class="form-status" role="status"></p>
+    <form id="sign-in" hidden>
+      <label>Password<input id="studio-password" type="password" autocomplete="current-password" required maxlength="256" autofocus></label>
+      <button class="action" type="submit">Unlock</button>
+    </form>
+    <form id="upload" hidden>
+      <label>Photograph<input id="upload-image" type="file" accept="image/jpeg,image/png,image/webp,image/avif,image/heic,image/heif" required></label>
+      <label>Title<input id="upload-title" maxlength="100" required></label>
+      <label>Location <span>(optional)</span><input id="upload-location" maxlength="100"></label>
+      <label>Image description<textarea id="upload-alt" rows="2" maxlength="240" required></textarea></label>
+      <p class="upload-note">Publishing makes this photograph visible in the public archive.</p>
+      <button class="action" type="submit">Publish photograph</button>
+      <button class="small-link" id="sign-out" type="button">Lock</button>
+    </form>
+  </dialog>
+</body>
+</html>
