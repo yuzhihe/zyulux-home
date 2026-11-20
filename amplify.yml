@@ -3,10 +3,11 @@ frontend:
   phases:
     build:
       commands:
-        - echo "static site, no build step"
+        - node frames-api/configure-site.mjs
   artifacts:
     baseDirectory: .
     files:
       - index.html
+      - frames.html
       - lost.html
       - assets/**/*

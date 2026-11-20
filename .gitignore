@@ -1,2 +1,5 @@
 .DS_Store
 dns-backup-*.json
+node_modules/
+.aws-sam/
+samconfig.toml

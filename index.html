@@ -89,7 +89,8 @@
     @media (max-height:540px) and (min-width:701px) { .navigation { top:15%; bottom:0; overflow-y:auto; } .nav-link{font-size:30px;line-height:1.15;} }
     .motion-metrics { position:absolute; left:var(--card-x); top:var(--card-y); width:var(--card-width); height:var(--card-height); visibility:hidden; pointer-events:none; contain:strict; }
     .stage.motion-ready .landscape { inset:0; width:100%; height:100%; border-radius:0; transition:none; }
-    .stage.motion-ready .landscape img { inset:0 auto auto 0; object-fit:fill; transform-origin:0 0; transition:filter .61s ease,opacity .45s ease; }
+    /* Keep the large photo's raster stable while its transform changes. */
+    .stage.motion-ready .landscape img { inset:0 auto auto 0; object-fit:fill; transform-origin:0 0; will-change:transform; transition:filter .61s ease,opacity .45s ease; }
     @media (prefers-reduced-motion:reduce) { *,*::before,*::after { transition-duration:.01ms!important; transition-delay:0ms!important; animation-duration:.01ms!important; } }
   </style>
 </head>
@@ -106,7 +107,7 @@
     </button>
     <nav class="navigation" id="navigation" aria-label="Menu" inert>
       <div class="nav-list">
-        <span class="nav-link">Frames</span>
+        <a class="nav-link" href="./frames.html">Frames</a>
         <a class="nav-link" href="./lost.html">About</a>
         <a class="nav-link" href="./lost.html">Contact</a>
       </div>
@@ -137,13 +138,15 @@
       stage.append(metrics);
       const ease=x=>{
         if(x<=0 || x>=1) return Math.max(0,Math.min(1,x));
-        let lo=0,hi=1,t=x;
-        for(let i=0;i<24;i++) {
-          t=(lo+hi)/2;
-          const v=3*(1-t)*(1-t)*t*.76+3*(1-t)*t*t*.24+t*t*t;
-          if(v<x) lo=t; else hi=t;
+        // Solve the x component of cubic-bezier(.76,0,.24,1).
+        // Its derivative is positive throughout [0,1], including the midpoint.
+        let t=x;
+        for(let i=0;i<8;i++) {
+          const error=((2.56*t-3.84)*t+2.28)*t-x;
+          if(Math.abs(error)<1e-10) break;
+          t-=error/((7.68*t-7.68)*t+2.28);
         }
-        return 3*(1-t)*t*t+t*t*t;
+        return t*t*(3-2*t);
       };
       const clock=()=>animations.length ? anchorTime+Number(animations[0].currentTime ?? 0) :
         document.timeline.currentTime ?? performance.now();
@@ -162,6 +165,7 @@
       };
       let geometry=settled(Number(initialOpen)),zoom=settled(Number(initialOpen));
       let bounds,animations=[],anchorTime=0,generation=0,destroyed=false;
+      let cachedFrames=[],cachedDpr=0;
       const cancel=()=>{
         generation++;
         animations.forEach(animation=>animation.cancel());
@@ -171,48 +175,64 @@
         const g=valueAt(geometry,time),z=1+.055*valueAt(zoom,time);
         const {width:W,height:H,x:X,y:Y,cardWidth:CW,cardHeight:CH,iw,ih,py}=bounds;
         const x=X*g,y=Y*g,w=W+(CW-W)*g,h=H+(CH-H)*g;
-        const scale=Math.max(w/iw,h/ih)*z;
+        const coverScale=Math.max(w/iw,h/ih),scale=coverScale*z;
         const tx=x+w/2-scale*iw/2;
-        const ty=y+(1-z)*h/2+z*py*(h-Math.max(w/iw,h/ih)*ih);
+        const ty=y+(1-z)*h/2+z*py*(h-coverScale*ih);
         return {scale,tx,ty,top:y,right:Math.max(0,W-x-w),bottom:Math.max(0,H-y-h),left:x,radius:8*g};
       };
       const matrix=s=>`matrix(${s.scale},0,0,${s.scale},${s.tx},${s.ty})`;
       const clip=s=>`inset(${s.top}px ${s.right}px ${s.bottom}px ${s.left}px round ${s.radius}px)`;
       const vector=s=>[s.tx,s.ty,s.scale*bounds.iw,s.scale*bounds.ih,s.top,s.right,s.bottom,s.left,s.radius];
-      const frames=(time,duration)=>{
-        const tolerance=.025/Math.max(1,window.devicePixelRatio || 1);
+      const frames=(time,duration,dpr)=>{
+        const tolerance=.025/dpr;
         const points=[{time:0,state:sample(time)}];
-        const split=(a,b,sa,sb,depth)=>{
-          const va=vector(sa),vb=vector(sb);
-          let error=0;
-          for(const f of [.25,.5,.75]) {
-            const actual=vector(sample(time+a+(b-a)*f));
-            for(let i=0;i<actual.length;i++) error=Math.max(error,Math.abs(actual[i]-(va[i]+(vb[i]-va[i])*f)));
+        const fractions=[.5,.25,.75];
+        const split=(a,b,va,vb,sb,depth)=>{
+          if(depth<14) {
+            const m=(a+b)/2,sm=sample(time+m),vm=vector(sm);
+            for(const f of fractions) {
+              const actual=f===.5 ? vm : vector(sample(time+a+(b-a)*f));
+              if(actual.some((value,i)=>Math.abs(value-(va[i]+(vb[i]-va[i])*f))>tolerance)) {
+                split(a,m,va,vm,sm,depth+1);
+                split(m,b,vm,vb,sb,depth+1);
+                return;
+              }
+            }
           }
-          if(error>tolerance && depth<14) {
-            const m=(a+b)/2,sm=sample(time+m);
-            split(a,m,sa,sm,depth+1);split(m,b,sm,sb,depth+1);
-          } else points.push({time:b,state:sb});
+          points.push({time:b,state:sb});
         };
         // Include both completion times so one motion cannot smear the other's endpoint.
         const stops=[0,geometry.start+geometry.duration-time,zoom.start+zoom.duration-time,duration]
           .filter(t=>t>=0 && t<=duration).sort((a,b)=>a-b);
-        for(let i=1;i<stops.length;i++) if(stops[i]>stops[i-1])
-          split(stops[i-1],stops[i],sample(time+stops[i-1]),sample(time+stops[i]),0);
-        return points;
+        for(let i=1;i<stops.length;i++) if(stops[i]>stops[i-1]) {
+          const a=stops[i-1],b=stops[i],sb=sample(time+b);
+          split(a,b,vector(sample(time+a)),vector(sb),sb,0);
+        }
+        return [
+          points.map(p=>({offset:p.time/duration,transform:matrix(p.state)})),
+          points.map(p=>({offset:p.time/duration,clipPath:clip(p.state)}))
+        ];
       };
-      const render=time=>{
+      const render=(time,direction)=>{
         cancel();
         const duration=Math.max(0,geometry.start+geometry.duration-time,zoom.start+zoom.duration-time);
         const end=sample(time+duration);
         image.style.transform=matrix(end);
         landscape.style.clipPath=clip(end);
         if(duration<.5) return;
-        const points=frames(time,duration),id=generation;
+        const dpr=Math.max(1,window.devicePixelRatio || 1),id=generation;
+        if(dpr!==cachedDpr) {
+          cachedDpr=dpr;
+          cachedFrames=[];
+        }
+        // Only complete transitions share frames. Reversals and resizes start
+        // from the actual playback position and need their own trajectories.
+        const [imageFrames,clipFrames]=direction===undefined ? frames(time,duration,dpr) :
+          cachedFrames[direction] ??= frames(time,duration,dpr);
         anchorTime=time;
         animations=[
-          image.animate(points.map(p=>({offset:p.time/duration,transform:matrix(p.state)})),{duration,easing:'linear'}),
-          landscape.animate(points.map(p=>({offset:p.time/duration,clipPath:clip(p.state)})),{duration,easing:'linear'})
+          image.animate(imageFrames,{duration,easing:'linear'}),
+          landscape.animate(clipFrames,{duration,easing:'linear'})
         ];
         // Let the browser resolve the playback start alongside native CSS
         // transitions. Use actual playback time when interrupted or resized.
@@ -230,6 +250,7 @@
         if(!next.iw || !next.ih || !next.width || !next.height) return;
         if(bounds && Object.keys(next).every(key=>next[key]===bounds[key])) return;
         bounds=next;
+        cachedFrames=[];
         image.style.width=`${bounds.iw}px`;image.style.height=`${bounds.ih}px`;
         render(clock());
       };
@@ -244,7 +265,9 @@
           const time=clock(),target=Number(open);
           geometry=retarget(geometry,target,675,time);
           zoom=retarget(zoom,target,800,time);
-          render(time);
+          const fullTransition=geometry.from===1-target && zoom.from===1-target &&
+            geometry.duration===675 && zoom.duration===800;
+          render(time,fullTransition ? target : undefined);
         },
         destroy() {
           destroyed=true;cancel();observer.disconnect();image.removeEventListener('load',measure);
