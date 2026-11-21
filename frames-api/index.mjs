@@ -97,6 +97,27 @@ const store = {
     return Boolean(Item);
   },
 
+  async getCopy() {
+    const { Item } = await db.send(new GetItemCommand({
+      TableName,
+      Key: key('config', 'copy'),
+      ConsistentRead: true
+    }));
+    if (!Item?.text?.S || !Item?.trigger?.S) return null;
+    return { text: Item.text.S, trigger: Item.trigger.S };
+  },
+
+  async putCopy({ text, trigger }) {
+    await db.send(new PutItemCommand({
+      TableName,
+      Item: {
+        ...key('config', 'copy'),
+        text: string(text),
+        trigger: string(trigger)
+      }
+    }));
+  },
+
   async putImage(id, size, bytes) {
     await s3.send(new PutObjectCommand({ Bucket, Key: photoKey(id, size), Body: bytes, ContentType: 'image/webp' }));
   },
