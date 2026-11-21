@@ -102,6 +102,12 @@ Resources:
             ApiId: !Ref Api
             Method: POST
             Path: /frames
+        Copy:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Method: POST
+            Path: /copy
         Session:
           Type: HttpApi
           Properties:

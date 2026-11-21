@@ -2,113 +2,219 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#111210">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0d0d0d" id="meta-theme-color">
   <meta name="description" content="Frames, a photographic archive by zyulux.">
   <title>Frames — zyulux</title>
+  <script>
+    (() => {
+      let theme = "dark";
+      try {
+        const stored = localStorage.getItem("zyulux-frames-theme");
+        if (stored === "light" || stored === "dark") theme = stored;
+      } catch {}
+      document.documentElement.dataset.theme = theme;
+      const meta = document.getElementById("meta-theme-color");
+      if (meta) meta.content = theme === "light" ? "#fcfbf9" : "#0d0d0d";
+    })();
+  </script>
+  <link rel="preload" href="./assets/fraunces-latin.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="./assets/frames.css">
   <script type="module" src="./assets/frames.js"></script>
 </head>
 <body>
-  <header class="site-header shell">
-    <a class="wordmark" href="./" aria-label="zyulux home">zyulux<span>.</span></a>
-    <a class="small-link" href="#archive">Archive <span aria-hidden="true">↓</span></a>
-  </header>
+  <div class="lamp-pull" id="lamp-pull">
+    <svg class="lamp-svg" id="lamp-svg" viewBox="0 0 80 480" aria-hidden="true">
+      <path id="lamp-cord-path" class="lamp-cord-line" d="M20 0 L20 156" fill="none"/>
+      <g id="lamp-pendant" class="lamp-pendant" transform="translate(20, 156)">
+        <rect x="-1.75" y="0" width="3.5" height="16" rx="1.75" class="lamp-pendant-pill"/>
+      </g>
+    </svg>
+    <button
+      type="button"
+      class="lamp-handle"
+      id="lamp-handle"
+      role="switch"
+      aria-checked="false"
+      aria-label="Pull cord to switch theme"
+      title="Pull or click to switch theme"
+    ></button>
+  </div>
 
-  <main class="shell">
-    <div class="intro">
-      <h1>Frames</h1>
-      <p>What remains when <br>the moment has passed?</p>
-    </div>
+  <div class="safelight" id="safelight" aria-hidden="true"></div>
 
-    <figure class="feature">
-      <a class="photo" href="./assets/mt-temple.webp">
-        <img src="./assets/frames/mount-temple-1280.webp"
-          srcset="./assets/frames/mount-temple-640.webp 640w, ./assets/frames/mount-temple-1280.webp 1280w, ./assets/mt-temple.webp 2560w"
-          sizes="(max-width: 730px) 92vw, (max-width: 1600px) 75vw, 1200px" width="2560" height="1440" fetchpriority="high"
-          alt="The first light touches a snowy summit above a dark forest.">
-      </a>
-      <figcaption>
-        <h2>Mount Temple</h2>
-        <p>Alberta, Canada</p>
-      </figcaption>
-    </figure>
-
-    <section id="archive" class="archive" aria-labelledby="archive-title">
-      <h2 id="archive-title">Archive</h2>
-      <p id="archive-status" class="form-status" role="status" hidden></p>
-      <div class="works" id="works">
-        <figure>
-          <a class="photo" href="./assets/frames/coastal-drift.webp">
-            <img src="./assets/frames/coastal-drift-960.webp" srcset="./assets/frames/coastal-drift-960.webp 960w, ./assets/frames/coastal-drift.webp 2560w"
-              sizes="(max-width: 730px) 92vw, (max-width: 1600px) 55vw, 830px" width="2560" height="1440"
-              loading="lazy" decoding="async" alt="Cumulus clouds drift over a pale turquoise sea and quiet white sand shore in soft halftone.">
-          </a>
-          <figcaption>
-            <h3>Quiet Shore</h3>
-            <p>Halftone Study</p>
-          </figcaption>
-        </figure>
-        <figure>
-          <a class="photo" href="./assets/skye-alt.jpg">
-            <img src="./assets/frames/skye-960.webp" srcset="./assets/frames/skye-960.webp 960w, ./assets/skye-alt.jpg 2200w"
-              sizes="(max-width: 730px) 92vw, (max-width: 1600px) 55vw, 830px" width="2200" height="1464"
-              loading="lazy" decoding="async" alt="Low clouds hang over a green ridge on the Isle of Skye.">
-          </a>
-          <figcaption>
-            <h3>Under the weather</h3>
-            <p>Isle of Skye, Scotland</p>
-          </figcaption>
-        </figure>
+  <main class="frames-page" id="frames-main">
+    <article class="intro">
+      <header class="editorial-header about-reveal" style="--reveal-delay: 140ms">
+        <a class="avatar-badge" href="./" aria-label="zyulux home">
+          <img src="./assets/cloud-sea-portrait.webp" alt="zyulux" width="36" height="36">
+        </a>
+      </header>
+      <div class="intro-copy about-reveal" id="intro-copy" style="--reveal-delay: 300ms">
+        <p class="intro-line">
+          Light I kept from
+          <span class="photo-stack-gallery" id="photo-stack-gallery">
+            <button
+              type="button"
+              class="inline-trigger photo-stack-gallery__trigger"
+              id="gallery-trigger"
+              data-decoration="wave"
+              aria-expanded="false"
+              aria-controls="photo-gallery-dialog"
+            >distant horizons</button>
+          </span>,
+          held before the clouds shifted.
+        </p>
+        <p class="intro-line">
+          Each frame lingers in the quiet after the moment has passed<button type="button" class="egg-dot" id="egg-dot" tabindex="-1" aria-hidden="true">.</button>
+        </p>
       </div>
-      <button id="load-more" class="small-link" type="button" hidden>More photographs <span aria-hidden="true">↓</span></button>
-    </section>
+    </article>
   </main>
 
-  <footer class="site-footer shell">
-    <a class="small-link" href="./">← Home</a>
-    <button class="small-link" id="studio-toggle" type="button" hidden>Studio</button>
-  </footer>
+  <!-- Floating Stack Preview (Positioned dynamically above trigger) -->
+  <span class="photo-stack-gallery__stack-position" id="stack-position" hidden>
+    <button
+      type="button"
+      class="photo-stack-gallery__stack"
+      id="stack-button"
+      data-fanned="false"
+      aria-label="Open scattered photo gallery"
+    ></button>
+  </span>
 
-  <dialog id="viewer" class="viewer" aria-labelledby="viewer-title">
-    <div class="viewer-header">
-      <p id="viewer-position" aria-live="polite"></p>
-      <form method="dialog"><button class="small-link" autofocus>Close <span aria-hidden="true">×</span></button></form>
+  <!-- Scattered Photo Gallery & Detail Overlay -->
+  <div
+    class="photo-stack-gallery__dialog"
+    id="photo-gallery-dialog"
+    role="dialog"
+    aria-modal="true"
+    aria-label="Frames scattered photo gallery"
+    hidden
+  >
+    <div class="photo-stack-gallery__gallery__surface" id="gallery-surface"></div>
+    <div class="photo-stack-gallery__gallery" id="gallery-container">
+      <div class="photo-stack-gallery__gallery__stage" id="gallery-stage"></div>
     </div>
-    <figure>
-      <img id="viewer-image" alt="">
-      <figcaption>
-        <div>
-          <h2 id="viewer-title"></h2>
-          <p id="viewer-location"></p>
+    <div class="photo-stack-gallery__detail" id="gallery-detail" hidden>
+      <div class="photo-stack-gallery__detail__content" id="detail-content">
+        <div class="photo-stack-gallery__detail__media" id="detail-media">
+          <img class="photo-stack-gallery__detail__preview-image" id="detail-preview-img" alt="" width="480" height="640" decoding="async" draggable="false">
+          <img class="photo-stack-gallery__detail__full-image" id="detail-full-img" alt="" decoding="async" draggable="false">
         </div>
-        <div class="viewer-nav">
-          <button id="viewer-prev" type="button" aria-label="Previous photograph">←</button>
-          <button id="viewer-next" type="button" aria-label="Next photograph">→</button>
+        <div class="photo-stack-gallery__detail__meta" id="detail-meta">
+          <div class="photo-stack-gallery__detail__copy">
+            <p class="photo-stack-gallery__detail__caption" id="detail-caption"></p>
+          </div>
         </div>
-      </figcaption>
-    </figure>
-  </dialog>
+      </div>
+    </div>
+  </div>
+
+  <div class="gallery-close-pos" id="gallery-close-pos" hidden>
+    <button
+      type="button"
+      class="photo-stack-gallery__gallery__close"
+      id="gallery-close-btn"
+      aria-label="Close photo gallery"
+    >
+      <svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true">
+        <path d="M5 5L15 15M15 5L5 15"/>
+      </svg>
+    </button>
+  </div>
+
+  <!-- Legacy hidden hooks for Studio & progressive enhancement -->
+  <div id="works" hidden></div>
 
   <dialog id="studio" class="studio" aria-labelledby="studio-title">
-    <div class="studio-header">
-      <h2 id="studio-title">Studio</h2>
-      <form method="dialog"><button class="small-link">Close <span aria-hidden="true">×</span></button></form>
+    <div class="studio-shell">
+      <header class="studio-header">
+        <div class="studio-nav">
+          <h2 id="studio-title" class="studio-title">Studio</h2>
+          <div class="studio-tabs" id="studio-tabs" role="tablist" aria-label="Studio mode" hidden>
+            <button type="button" class="studio-tab" role="tab" id="tab-copy" data-studio-tab="copy" aria-selected="true">Words</button>
+            <button type="button" class="studio-tab" role="tab" id="tab-frame" data-studio-tab="frame" aria-selected="false">Photograph</button>
+          </div>
+        </div>
+        <div class="studio-header__actions">
+          <button class="studio-secondary" id="sign-out" type="button" hidden>Lock</button>
+          <form method="dialog"><button class="studio-close" type="submit">Close</button></form>
+        </div>
+      </header>
+
+      <p id="studio-status" class="form-status" role="status"></p>
+
+      <form id="sign-in" class="studio-form">
+        <div class="studio-field">
+          <label for="studio-password">Password</label>
+          <input id="studio-password" type="password" autocomplete="current-password" required maxlength="256" autofocus>
+        </div>
+        <div class="studio-actions">
+          <button class="studio-submit" type="submit">Unlock</button>
+        </div>
+      </form>
+
+      <div id="studio-workspace" hidden>
+        <section id="studio-panel-copy" class="studio-panel" role="tabpanel" aria-labelledby="tab-copy">
+          <form id="copy-form" class="studio-form">
+            <div class="studio-field">
+              <div class="studio-field__head">
+                <label for="copy-text">Lines</label>
+                <button type="button" class="studio-inline-btn" id="use-selection-btn">Use selection as trigger</button>
+              </div>
+              <textarea id="copy-text" rows="5" maxlength="600" required spellcheck="false"></textarea>
+            </div>
+            <div class="studio-field">
+              <label for="copy-trigger">Album trigger phrase</label>
+              <input id="copy-trigger" type="text" maxlength="120" required spellcheck="false">
+            </div>
+            <div class="studio-actions">
+              <button class="studio-submit" type="submit">Apply</button>
+              <button class="studio-secondary" id="copy-reset" type="button">Reset default</button>
+            </div>
+          </form>
+        </section>
+
+        <section id="studio-panel-frame" class="studio-panel" role="tabpanel" aria-labelledby="tab-frame" hidden>
+          <form id="upload" class="studio-form">
+            <div class="studio-field">
+              <label for="upload-image">Photograph</label>
+              <div class="studio-file">
+                <input id="upload-image" class="studio-file__input" type="file" accept="image/jpeg,image/png,image/webp,image/avif,image/heic,image/heif" required>
+                <label for="upload-image" class="studio-file__drop" id="upload-file-drop">
+                  <span class="studio-file__thumb" id="upload-file-thumb" hidden>
+                    <img id="upload-file-preview" alt="">
+                  </span>
+                  <span class="studio-file__meta">
+                    <span class="studio-file__name" id="upload-file-name">Choose an image</span>
+                    <span class="studio-file__hint" id="upload-file-hint">JPEG, PNG, WebP or AVIF · up to 4 MB</span>
+                  </span>
+                </label>
+                <button type="button" class="studio-inline-btn studio-file__clear" id="upload-file-clear" hidden>Clear</button>
+              </div>
+            </div>
+            <div class="studio-field-row">
+              <div class="studio-field">
+                <label for="upload-title">Title</label>
+                <input id="upload-title" type="text" placeholder="Mount Temple" maxlength="100" required>
+              </div>
+              <div class="studio-field">
+                <label for="upload-location">Location</label>
+                <input id="upload-location" type="text" placeholder="Alberta, Canada" maxlength="100">
+              </div>
+            </div>
+            <div class="studio-field">
+              <label for="upload-alt">Caption &amp; description</label>
+              <textarea id="upload-alt" class="studio-textarea--compact" rows="2" placeholder="First alpine light on the snow-covered east ridge." maxlength="240" required></textarea>
+            </div>
+            <div class="studio-actions">
+              <button class="studio-submit" type="submit">Publish photograph</button>
+            </div>
+          </form>
+        </section>
+      </div>
     </div>
-    <p id="studio-status" class="form-status" role="status"></p>
-    <form id="sign-in" hidden>
-      <label>Password<input id="studio-password" type="password" autocomplete="current-password" required maxlength="256" autofocus></label>
-      <button class="action" type="submit">Unlock</button>
-    </form>
-    <form id="upload" hidden>
-      <label>Photograph<input id="upload-image" type="file" accept="image/jpeg,image/png,image/webp,image/avif,image/heic,image/heif" required></label>
-      <label>Title<input id="upload-title" maxlength="100" required></label>
-      <label>Location <span>(optional)</span><input id="upload-location" maxlength="100"></label>
-      <label>Image description<textarea id="upload-alt" rows="2" maxlength="240" required></textarea></label>
-      <p class="upload-note">Publishing makes this photograph visible in the public archive.</p>
-      <button class="action" type="submit">Publish photograph</button>
-      <button class="small-link" id="sign-out" type="button">Lock</button>
-    </form>
   </dialog>
 </body>
 </html>

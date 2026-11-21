@@ -137,16 +137,41 @@ export function createHandler(store, { now = Date.now, onError = console.error }
     return json(201, { frame });
   }
 
+  async function saveCopy(event) {
+    const authorization = event.headers?.authorization;
+    if (!authorization || !validSession(authorization, (await store.getSecret()).sessionKey, now())) {
+      return json(401, { error: 'Unlock Studio to save copy.' });
+    }
+    const body = requestBody(event, 8192);
+    let payload;
+    try {
+      payload = body && JSON.parse(body);
+    } catch {
+      return json(400, { error: 'Invalid copy payload.' });
+    }
+    const text = payload?.text?.trim?.();
+    const trigger = payload?.trigger?.trim?.();
+    if (!text || text.length > 600 || !trigger || trigger.length > 120 || !text.includes(trigger)) {
+      return json(400, { error: 'The trigger phrase must appear inside the text (up to 600 characters).' });
+    }
+    const copy = { text, trigger };
+    if (store.putCopy) await store.putCopy(copy);
+    return json(200, { copy });
+  }
+
   return async event => {
     const { method } = event.requestContext.http;
     const path = event.rawPath;
     try {
       if (method === 'POST' && path === '/session') return await signIn(event);
       if (method === 'POST' && path === '/frames') return await publish(event);
+      if (method === 'POST' && path === '/copy') return await saveCopy(event);
       if (method === 'GET' && path === '/frames') {
         const before = event.queryStringParameters?.before;
         if (before && !idPattern.test(before)) return json(400, { error: 'Invalid archive cursor.' });
-        return json(200, await store.listFrames(before));
+        const result = await store.listFrames(before);
+        const copy = !before && store.getCopy ? await store.getCopy() : undefined;
+        return json(200, copy ? { ...result, copy } : result);
       }
       const image = imagePath.exec(path);
       if (method === 'GET' && image && idPattern.test(image[1])) {
