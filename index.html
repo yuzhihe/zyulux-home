@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <meta name="theme-color" content="#080808" />
   <title>zyulux</title>
-  <link rel="preload" href="assets/mt-temple.webp" as="image" media="(min-width:701px), (orientation:landscape)" />
-  <link rel="preload" href="assets/mt-temple-portrait.webp" as="image" media="(max-width:700px) and (orientation:portrait)" />
+  <link rel="preload" href="assets/cloud-sea.webp" as="image" media="(min-width:701px), (orientation:landscape)" />
+  <link rel="preload" href="assets/cloud-sea-portrait.webp" as="image" media="(max-width:700px) and (orientation:portrait)" />
   <noscript><style>.stage:not(.is-loaded) .landscape img{opacity:1;}</style></noscript>
   <style>
     :root { color-scheme: dark; --ink:#080808; --paper:#f7f7f6; --accent:#e85e3d; --ease:cubic-bezier(.76,0,.24,1); }
@@ -17,13 +17,13 @@
     button:focus-visible,a:focus-visible { outline:2px solid var(--accent); outline-offset:5px; }
 
     .stage { --card-x:10px; --card-y:10px; --card-width:calc(73.05% - 10px); --card-height:calc(100% - 20px); --project-row:44px; --project-margin:11px; --project-padding:9px; position:relative; width:100vw; height:100vh; height:100dvh; overflow:hidden; background:var(--ink); isolation:isolate; }
-    .landscape { position:absolute; inset:0; width:100%; height:100%; overflow:hidden; border-radius:0; transition:inset .675s var(--ease),width .675s var(--ease),height .675s var(--ease),border-radius .675s var(--ease); z-index:1; background:#0c0f14; }
-    .landscape img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; object-position:50% 50%; filter:brightness(.82) contrast(1.06) saturate(.88); transition:transform .80s var(--ease),filter .61s ease,opacity .45s ease; }
+    .landscape { position:absolute; inset:0; width:100%; height:100%; overflow:hidden; border-radius:0; transition:inset .675s var(--ease),width .675s var(--ease),height .675s var(--ease),border-radius .675s var(--ease); z-index:1; background:#141c2a; }
+    .landscape img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; object-position:50% 50%; filter:brightness(.94) contrast(1.03); transition:transform .80s var(--ease),filter .61s ease,opacity .45s ease; }
     .stage:not(.is-loaded) .landscape img { opacity:0; }
     @starting-style { .stage.is-loaded .landscape img { opacity:0; } }
     .landscape::after { content:""; position:absolute; inset:0; background:#000; opacity:0; transition:opacity .61s ease; pointer-events:none; }
     .stage.is-open .landscape { inset:var(--card-y) auto auto var(--card-x); width:var(--card-width); height:var(--card-height); border-radius:8px; }
-    .stage.is-open .landscape img { transform:scale(1.055); filter:brightness(.76) contrast(1.06) saturate(.84); }
+    .stage.is-open .landscape img { transform:scale(1.055); filter:brightness(.86) contrast(1.03); }
     .stage.is-open .landscape::after { opacity:.22; }
 
     .menu-toggle { position:fixed; z-index:5; top:16px; right:16px; border:0; background:var(--paper); color:#111; height:30px; width:82px; padding:0 11px; border-radius:30px; display:flex; align-items:center; justify-content:center; gap:7px; cursor:pointer; font:500 11px/1 Arial,Helvetica,sans-serif; transition:width .38s var(--ease),padding .38s var(--ease),gap .38s var(--ease),transform .25s ease; }
@@ -98,8 +98,8 @@
   <main class="stage" id="stage">
     <div class="landscape" id="landscape" aria-hidden="true">
       <picture>
-        <source media="(max-width:700px) and (orientation:portrait)" srcset="assets/mt-temple-portrait.webp" />
-        <img src="assets/mt-temple.webp" alt="" />
+        <source media="(max-width:700px) and (orientation:portrait)" srcset="assets/cloud-sea-portrait.webp" />
+        <img src="assets/cloud-sea.webp" alt="" />
       </picture>
     </div>
     <button class="menu-toggle" id="menuToggle" type="button" aria-expanded="false" aria-controls="navigation" aria-label="Explore">
