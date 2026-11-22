@@ -21,10 +21,33 @@
     .landscape-media img,.landscape-video { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; object-position:50% 50%; display:block; }
     .landscape-video { opacity:0; transition:opacity .65s ease; }
     .landscape-video.is-ready { opacity:1; }
-    .landscape-atmosphere { position:absolute; inset:0; pointer-events:none; z-index:2; background:radial-gradient(ellipse 84% 76% at 48% 44%, transparent 46%, rgba(4,7,13,.30) 100%), linear-gradient(180deg, var(--time-top, rgba(10,20,40,.14)) 0%, transparent 40%, var(--time-bot, rgba(8,14,26,.18)) 100%); }
+    /* Act 2: 45-degree diagonal halftone dot screen + subtle vignette (pure alpha, zero GPU readback stutter) */
+    .mask-halftone {
+      position:absolute; inset:0; z-index:2; pointer-events:none; opacity:0;
+      background-image:
+        radial-gradient(circle, rgba(12,18,28,.42) 1.05px, transparent 1.35px),
+        radial-gradient(circle, rgba(12,18,28,.42) 1.05px, transparent 1.35px),
+        radial-gradient(circle, rgba(244,228,198,.13) 0.85px, transparent 1.15px),
+        radial-gradient(ellipse 84% 76% at 48% 44%, transparent 44%, rgba(4,7,13,.24) 100%);
+      background-size:6px 6px, 6px 6px, 6px 6px, 100% 100%;
+      background-position:0 0, 3px 3px, 1.5px 1.5px, 0 0;
+    }
+    /* Act 3: Deep night twilight veil layered over the halftone screen */
+    .mask-night {
+      position:absolute; inset:0; z-index:3; pointer-events:none; opacity:0;
+      background:
+        radial-gradient(ellipse 64% 34% at 38% 30%, rgba(128,168,214,.16) 0%, transparent 70%),
+        linear-gradient(180deg, rgba(6,13,28,.56) 0%, rgba(10,20,40,.22) 34%, rgba(8,16,32,.36) 58%, rgba(4,8,18,.64) 100%),
+        radial-gradient(ellipse 82% 72% at 46% 42%, transparent 38%, rgba(3,6,14,.42) 100%);
+    }
+    .stage[data-act="2"] .mask-halftone,
+    .stage[data-act="3"] .mask-halftone { opacity:1; }
+    .stage[data-act="3"] .mask-night { opacity:1; }
+    .loop-mask { position:absolute; inset:0; z-index:4; pointer-events:none; background:var(--ink); opacity:0; transition:opacity 1.2s cubic-bezier(.4,0,.2,1); will-change:opacity; }
+    .loop-mask.is-black { opacity:1; transition:opacity 1.05s cubic-bezier(.4,0,.6,1); }
     .stage:not(.is-loaded) .landscape-media { opacity:0; }
     @starting-style { .stage.is-loaded .landscape-media { opacity:0; } }
-    .landscape::after { content:""; position:absolute; inset:0; z-index:3; background:#000; opacity:0; transition:opacity .61s ease; pointer-events:none; }
+    .landscape::after { content:""; position:absolute; inset:0; z-index:5; background:#000; opacity:0; transition:opacity .61s ease; pointer-events:none; }
     .stage.is-open .landscape { inset:var(--card-y) auto auto var(--card-x); width:var(--card-width); height:var(--card-height); border-radius:8px; }
     .stage.is-open .landscape-media { transform:scale(1.055); }
     .stage.is-open .landscape::after { opacity:.26; }
@@ -96,15 +119,17 @@
   </style>
 </head>
 <body>
-  <main class="stage" id="stage">
+  <main class="stage" id="stage" data-act="1">
     <div class="landscape" id="landscape" aria-hidden="true">
       <div class="landscape-media" id="landscapeMedia">
         <img src="assets/cloud-sea-poster.webp" alt="" />
-        <video class="landscape-video" id="landscapeVideo" autoplay loop muted playsinline preload="auto" poster="assets/cloud-sea-poster.webp">
+        <video class="landscape-video" id="landscapeVideo" autoplay muted playsinline preload="auto" poster="assets/cloud-sea-poster.webp">
           <source src="assets/cloud-sea.mp4" type="video/mp4" />
         </video>
       </div>
-      <div class="landscape-atmosphere"></div>
+      <div class="mask-halftone"></div>
+      <div class="mask-night"></div>
+      <div class="loop-mask" id="loopMask"></div>
     </div>
     <button class="menu-toggle" id="menuToggle" type="button" aria-expanded="false" aria-controls="navigation" aria-label="Explore">
       <span class="label">Explore</span><span class="mark" aria-hidden="true"></span>
@@ -127,6 +152,7 @@
     const landscape=document.getElementById('landscape');
     const media=document.getElementById('landscapeMedia');
     const video=document.getElementById('landscapeVideo');
+    const loopMask=document.getElementById('loopMask');
     let menuOpen=false;
     let motion=null,prepareTimer=0,lastToggle=-Infinity;
     const poster=media ? media.querySelector('img') : landscape.querySelector('img');
@@ -136,19 +162,6 @@
     }
     const image=media || poster;
     const reducedMotion=window.matchMedia('(prefers-reduced-motion:reduce)');
-    if(document.documentElement?.style) {
-      const h=new Date().getHours();
-      const palettes={
-        dawn:['rgba(30,40,64,.10)','rgba(24,22,34,.14)'],
-        day:['rgba(26,42,68,.06)','rgba(16,24,38,.10)'],
-        dusk:['rgba(36,24,48,.12)','rgba(20,16,30,.16)'],
-        night:['rgba(10,20,40,.16)','rgba(8,14,26,.20)']
-      };
-      const key=h>=5&&h<11?'dawn':h>=11&&h<17?'day':h>=17&&h<21?'dusk':'night';
-      const [top,bot]=palettes[key];
-      document.documentElement.style.setProperty('--time-top',top);
-      document.documentElement.style.setProperty('--time-bot',bot);
-    }
     // Keep cover geometry separate from layout: only transforms and the rounded
     // clipping window change during a menu transition. Native CSS remains the fallback.
     function createLandscapeMotion(stage, landscape, image, initialOpen) {
@@ -312,12 +325,89 @@
     function revealLandscape(){
       if(poster.naturalWidth) stage.classList.add('is-loaded');
     }
-    function syncVideo(){
-      if(!video) return;
-      if(reducedMotion.matches || document.hidden){ video.pause(); }
-      else { video.play().catch(()=>{}); }
+    // 3-act sequence -> Act 1: original video, Act 2: halftone dots, Act 3: halftone + night, Act 4: static original photo forever.
+    let act=1,sequenceDone=false,loopTimer=0,holdTimer=0,fadingOut=false;
+    function clearLoopTimers(){
+      clearTimeout(loopTimer);clearTimeout(holdTimer);loopTimer=0;holdTimer=0;
     }
-    video?.addEventListener('canplay',()=>{ video.classList.add('is-ready'); syncVideo(); });
+    function setAct(nextAct){
+      act=nextAct;
+      stage.setAttribute?.('data-act',String(nextAct));
+    }
+    function finishResetAndBrighten(){
+      if(!video || !loopMask) return;
+      if(!reducedMotion.matches && !document.hidden) video.play().catch(()=>{});
+      holdTimer=setTimeout(()=>{
+        loopMask.classList.remove('is-black');
+        holdTimer=setTimeout(()=>{
+          fadingOut=false;
+          scheduleLoopFade();
+        },250);
+      },80);
+    }
+    function triggerBlackTransition(){
+      if(!video || !loopMask || fadingOut || sequenceDone) return;
+      fadingOut=true;
+      clearLoopTimers();
+      loopMask.classList.add('is-black');
+      loopTimer=setTimeout(()=>{
+        if(act>=3){
+          // End of Act 3 -> settle permanently on the static original image
+          sequenceDone=true;
+          setAct(4);
+          video.pause();
+          video.classList.remove('is-ready');
+          holdTimer=setTimeout(()=>{
+            loopMask.classList.remove('is-black');
+            fadingOut=false;
+          },100);
+          return;
+        }
+        setAct(act+1);
+        let done=false;
+        const onSeeked=()=>{
+          if(done) return;
+          done=true;
+          video.removeEventListener('seeked',onSeeked);
+          finishResetAndBrighten();
+        };
+        video.addEventListener('seeked',onSeeked);
+        try { video.currentTime=0; } catch {}
+        holdTimer=setTimeout(onSeeked,180);
+      },1050);
+    }
+    function scheduleLoopFade(){
+      if(fadingOut || sequenceDone) return;
+      clearLoopTimers();
+      if(!video || !loopMask || video.paused || reducedMotion.matches || document.hidden) return;
+      const dur=video.duration;
+      if(!Number.isFinite(dur) || dur<=2.4) return;
+      const fadeStart=dur-1.12;
+      const delayMs=(fadeStart-video.currentTime)*1000;
+      if(delayMs<=20 && video.currentTime>1){
+        triggerBlackTransition();
+      } else if(delayMs>20){
+        loopTimer=setTimeout(triggerBlackTransition,delayMs);
+      }
+    }
+    function syncVideo(){
+      if(!video || sequenceDone) return;
+      if(reducedMotion.matches || document.hidden){
+        fadingOut=false;clearLoopTimers();loopMask?.classList.remove('is-black');video.pause();
+      } else {
+        video.play().then(scheduleLoopFade).catch(()=>{});
+      }
+    }
+    video?.addEventListener('canplay',()=>{ if(!sequenceDone){ video.classList.add('is-ready'); syncVideo(); } });
+    video?.addEventListener('playing',scheduleLoopFade);
+    video?.addEventListener('timeupdate',()=>{
+      if(!fadingOut && !sequenceDone && Number.isFinite(video.duration) && video.duration>2.4 && video.currentTime>1 && video.currentTime>=video.duration-1.12){
+        triggerBlackTransition();
+      }
+    });
+    video?.addEventListener('ended',()=>{
+      if(!fadingOut && !sequenceDone) triggerBlackTransition();
+    });
     document.addEventListener('visibilitychange',syncVideo);
     poster.addEventListener('load',()=>{revealLandscape();media?.dispatchEvent?.(new Event('load'));prepareMotion();});
     if(poster.complete){revealLandscape();prepareMotion();}
