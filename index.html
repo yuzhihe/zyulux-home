@@ -5,9 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <meta name="theme-color" content="#080808" />
   <title>zyulux</title>
-  <link rel="preload" href="assets/cloud-sea.webp" as="image" media="(min-width:701px), (orientation:landscape)" />
-  <link rel="preload" href="assets/cloud-sea-portrait.webp" as="image" media="(max-width:700px) and (orientation:portrait)" />
-  <noscript><style>.stage:not(.is-loaded) .landscape img{opacity:1;}</style></noscript>
+  <link rel="preload" href="assets/cloud-sea-poster.webp" as="image" />
+  <noscript><style>.stage:not(.is-loaded) .landscape-media{opacity:1;}</style></noscript>
   <style>
     :root { color-scheme: dark; --ink:#080808; --paper:#f7f7f6; --accent:#e85e3d; --ease:cubic-bezier(.76,0,.24,1); }
     * { box-sizing:border-box; }
@@ -17,14 +16,18 @@
     button:focus-visible,a:focus-visible { outline:2px solid var(--accent); outline-offset:5px; }
 
     .stage { --card-x:10px; --card-y:10px; --card-width:calc(73.05% - 10px); --card-height:calc(100% - 20px); --project-row:44px; --project-margin:11px; --project-padding:9px; position:relative; width:100vw; height:100vh; height:100dvh; overflow:hidden; background:var(--ink); isolation:isolate; }
-    .landscape { position:absolute; inset:0; width:100%; height:100%; overflow:hidden; border-radius:0; transition:inset .675s var(--ease),width .675s var(--ease),height .675s var(--ease),border-radius .675s var(--ease); z-index:1; background:#141c2a; }
-    .landscape img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; object-position:50% 50%; filter:brightness(.94) contrast(1.03); transition:transform .80s var(--ease),filter .61s ease,opacity .45s ease; }
-    .stage:not(.is-loaded) .landscape img { opacity:0; }
-    @starting-style { .stage.is-loaded .landscape img { opacity:0; } }
-    .landscape::after { content:""; position:absolute; inset:0; background:#000; opacity:0; transition:opacity .61s ease; pointer-events:none; }
+    .landscape { position:absolute; inset:0; width:100%; height:100%; overflow:hidden; border-radius:0; transition:inset .675s var(--ease),width .675s var(--ease),height .675s var(--ease),border-radius .675s var(--ease); z-index:1; background:#0d131e; }
+    .landscape-media { position:absolute; inset:0; width:100%; height:100%; transition:transform .80s var(--ease),opacity .45s ease; }
+    .landscape-media img,.landscape-video { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; object-position:50% 50%; display:block; }
+    .landscape-video { opacity:0; transition:opacity .65s ease; }
+    .landscape-video.is-ready { opacity:1; }
+    .landscape-atmosphere { position:absolute; inset:0; pointer-events:none; z-index:2; background:radial-gradient(ellipse 84% 76% at 48% 44%, transparent 46%, rgba(4,7,13,.30) 100%), linear-gradient(180deg, var(--time-top, rgba(10,20,40,.14)) 0%, transparent 40%, var(--time-bot, rgba(8,14,26,.18)) 100%); }
+    .stage:not(.is-loaded) .landscape-media { opacity:0; }
+    @starting-style { .stage.is-loaded .landscape-media { opacity:0; } }
+    .landscape::after { content:""; position:absolute; inset:0; z-index:3; background:#000; opacity:0; transition:opacity .61s ease; pointer-events:none; }
     .stage.is-open .landscape { inset:var(--card-y) auto auto var(--card-x); width:var(--card-width); height:var(--card-height); border-radius:8px; }
-    .stage.is-open .landscape img { transform:scale(1.055); filter:brightness(.86) contrast(1.03); }
-    .stage.is-open .landscape::after { opacity:.22; }
+    .stage.is-open .landscape-media { transform:scale(1.055); }
+    .stage.is-open .landscape::after { opacity:.26; }
 
     .menu-toggle { position:fixed; z-index:5; top:16px; right:16px; border:0; background:var(--paper); color:#111; height:30px; width:82px; padding:0 11px; border-radius:30px; display:flex; align-items:center; justify-content:center; gap:7px; cursor:pointer; font:500 11px/1 Arial,Helvetica,sans-serif; transition:width .38s var(--ease),padding .38s var(--ease),gap .38s var(--ease),transform .25s ease; }
     .menu-toggle:hover { transform:scale(1.055); }
@@ -86,18 +89,22 @@
     @media (max-height:540px) and (min-width:701px) { .navigation { top:15%; bottom:0; overflow-y:auto; } .nav-link{font-size:30px;line-height:1.15;} }
     .motion-metrics { position:absolute; left:var(--card-x); top:var(--card-y); width:var(--card-width); height:var(--card-height); visibility:hidden; pointer-events:none; contain:strict; }
     .stage.motion-ready .landscape { inset:0; width:100%; height:100%; border-radius:0; transition:none; }
-    /* Keep the large photo's raster stable while its transform changes. */
-    .stage.motion-ready .landscape img { inset:0 auto auto 0; object-fit:fill; transform-origin:0 0; will-change:transform; transition:filter .61s ease,opacity .45s ease; }
+    /* Keep the large photo/video raster stable while its transform changes. */
+    .stage.motion-ready .landscape-media { inset:0 auto auto 0; transform-origin:0 0; will-change:transform; transition:opacity .45s ease; }
+    .stage.motion-ready .landscape-media img,.stage.motion-ready .landscape-video { object-fit:fill; }
     @media (prefers-reduced-motion:reduce) { *,*::before,*::after { transition-duration:.01ms!important; transition-delay:0ms!important; animation-duration:.01ms!important; } }
   </style>
 </head>
 <body>
   <main class="stage" id="stage">
     <div class="landscape" id="landscape" aria-hidden="true">
-      <picture>
-        <source media="(max-width:700px) and (orientation:portrait)" srcset="assets/cloud-sea-portrait.webp" />
-        <img src="assets/cloud-sea.webp" alt="" />
-      </picture>
+      <div class="landscape-media" id="landscapeMedia">
+        <img src="assets/cloud-sea-poster.webp" alt="" />
+        <video class="landscape-video" id="landscapeVideo" autoplay loop muted playsinline preload="auto" poster="assets/cloud-sea-poster.webp">
+          <source src="assets/cloud-sea.mp4" type="video/mp4" />
+        </video>
+      </div>
+      <div class="landscape-atmosphere"></div>
     </div>
     <button class="menu-toggle" id="menuToggle" type="button" aria-expanded="false" aria-controls="navigation" aria-label="Explore">
       <span class="label">Explore</span><span class="mark" aria-hidden="true"></span>
@@ -118,10 +125,30 @@
     const toggle=document.getElementById('menuToggle');
     const nav=document.getElementById('navigation');
     const landscape=document.getElementById('landscape');
+    const media=document.getElementById('landscapeMedia');
+    const video=document.getElementById('landscapeVideo');
     let menuOpen=false;
     let motion=null,prepareTimer=0,lastToggle=-Infinity;
-    const image=landscape.querySelector('img');
+    const poster=media ? media.querySelector('img') : landscape.querySelector('img');
+    if(media) {
+      Object.defineProperty(media,'naturalWidth',{get:()=>poster.naturalWidth});
+      Object.defineProperty(media,'naturalHeight',{get:()=>poster.naturalHeight});
+    }
+    const image=media || poster;
     const reducedMotion=window.matchMedia('(prefers-reduced-motion:reduce)');
+    if(document.documentElement?.style) {
+      const h=new Date().getHours();
+      const palettes={
+        dawn:['rgba(30,40,64,.10)','rgba(24,22,34,.14)'],
+        day:['rgba(26,42,68,.06)','rgba(16,24,38,.10)'],
+        dusk:['rgba(36,24,48,.12)','rgba(20,16,30,.16)'],
+        night:['rgba(10,20,40,.16)','rgba(8,14,26,.20)']
+      };
+      const key=h>=5&&h<11?'dawn':h>=11&&h<17?'day':h>=17&&h<21?'dusk':'night';
+      const [top,bot]=palettes[key];
+      document.documentElement.style.setProperty('--time-top',top);
+      document.documentElement.style.setProperty('--time-bot',bot);
+    }
     // Keep cover geometry separate from layout: only transforms and the rounded
     // clipping window change during a menu transition. Native CSS remains the fallback.
     function createLandscapeMotion(stage, landscape, image, initialOpen) {
@@ -283,12 +310,19 @@
       motion=createLandscapeMotion(stage,landscape,image,menuOpen);
     }
     function revealLandscape(){
-      if(image.naturalWidth) stage.classList.add('is-loaded');
+      if(poster.naturalWidth) stage.classList.add('is-loaded');
     }
-    image.addEventListener('load',()=>{revealLandscape();prepareMotion();});
-    if(image.complete){revealLandscape();prepareMotion();}
+    function syncVideo(){
+      if(!video) return;
+      if(reducedMotion.matches || document.hidden){ video.pause(); }
+      else { video.play().catch(()=>{}); }
+    }
+    video?.addEventListener('canplay',()=>{ video.classList.add('is-ready'); syncVideo(); });
+    document.addEventListener('visibilitychange',syncVideo);
+    poster.addEventListener('load',()=>{revealLandscape();media?.dispatchEvent?.(new Event('load'));prepareMotion();});
+    if(poster.complete){revealLandscape();prepareMotion();}
     reducedMotion.addEventListener('change',()=>{
-      motion?.destroy();motion=null;prepareMotion();
+      motion?.destroy();motion=null;prepareMotion();syncVideo();
     });
     function setMenu(open){
       if(menuOpen===open) return;
