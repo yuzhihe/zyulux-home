@@ -76,14 +76,15 @@ const studio = byId('studio');
 const ANCHOR_X = 20;
 const ANCHOR_Y = 0;
 const REST_X = 20;
-const REST_Y = 156;
+const getRestY = () => (window.innerWidth < 700 ? 84 : 156);
+let restY = getRestY();
 const PULL_THRESHOLD = 24;
 const HOLD_AURA_DELAY_MS = 420;
 const HOLD_EGG_MS = 3500;
 
 const cord = {
   x: REST_X,
-  y: REST_Y,
+  y: restY,
   vx: 0,
   vy: 0,
   bowX: 0,
@@ -92,7 +93,7 @@ const cord = {
   startX: 0,
   startY: 0,
   grabX: REST_X,
-  grabY: REST_Y,
+  grabY: restY,
   maxTravel: 0,
   maxPullDown: 0,
   lastHoverX: null,
@@ -132,7 +133,7 @@ function stepCord(now) {
     cord.bowX += (targetBow - cord.bowX) * 0.25;
     renderCord();
 
-    const pullDown = cord.y - REST_Y;
+    const pullDown = cord.y - restY;
     if (pullDown >= PULL_THRESHOLD && studio.showModal) {
       if (!cord.holdStart) cord.holdStart = now;
       const holdMs = now - cord.holdStart;
@@ -159,7 +160,7 @@ function stepCord(now) {
   }
 
   const dx = cord.x - REST_X;
-  const dy = cord.y - REST_Y;
+  const dy = cord.y - restY;
 
   // Weighted, composed pendulum horizontally + taut spring return vertically
   const ax = -0.068 * dx;
@@ -187,7 +188,7 @@ function stepCord(now) {
     cord.raf = requestAnimationFrame(stepCord);
   } else {
     cord.x = REST_X;
-    cord.y = REST_Y;
+    cord.y = restY;
     cord.vx = 0;
     cord.vy = 0;
     cord.bowX = 0;
@@ -199,7 +200,7 @@ function stepCord(now) {
 function wakeCord() {
   if (reducedMotion.matches) {
     cord.x = REST_X;
-    cord.y = REST_Y;
+    cord.y = restY;
     cord.vx = 0;
     cord.vy = 0;
     cord.bowX = 0;
@@ -268,7 +269,7 @@ lampHandle.addEventListener('pointermove', event => {
   cord.vx = (cord.x - prevX) * 0.35;
   cord.vy = (cord.y - prevY) * 0.35;
   cord.bowX = Math.max(-8, Math.min(8, -(cord.x - prevX) * 0.45));
-  cord.maxPullDown = Math.max(cord.maxPullDown, cord.y - REST_Y);
+  cord.maxPullDown = Math.max(cord.maxPullDown, cord.y - restY);
   renderCord();
 });
 
@@ -281,7 +282,7 @@ function releaseCord(event) {
   cord.dragging = false;
   cord.pointerId = null;
 
-  const pullDown = cord.y - REST_Y;
+  const pullDown = cord.y - restY;
   const wasClick = cord.maxTravel < 6;
   const pulledEnough = cord.maxPullDown >= PULL_THRESHOLD || pullDown >= 18;
   const wasArmed = cord.eggArmed;
@@ -580,11 +581,16 @@ function cancelActiveGalleryAnimations() {
 function positionStack() {
   if (!triggerBtn) return;
   const rect = triggerBtn.getBoundingClientRect();
+  const introRect = introCopyEl?.getBoundingClientRect();
   const left = Math.min(
     Math.max(Math.round(rect.left + rect.width / 2 - STACK_WIDTH / 2), VIEWPORT_PAD),
     window.innerWidth - STACK_WIDTH - VIEWPORT_PAD
   );
-  const top = Math.max(12, Math.round(rect.top - STACK_HEIGHT - 4));
+  // If the trigger wraps below the first line on narrow viewports, anchor above the copy block so cards don't cover text.
+  const anchorTop = introRect && rect.top - introRect.top > 12
+    ? introRect.top - 12
+    : rect.top;
+  const top = Math.max(12, Math.round(anchorTop - STACK_HEIGHT - 4));
   stackPosition.style.setProperty('--photo-stack-gallery-stack-left', `${left}px`);
   stackPosition.style.setProperty('--photo-stack-gallery-stack-top', `${top}px`);
 }
@@ -741,6 +747,7 @@ function openScatteredGallery() {
 
   state.view = 'gallery';
   state.selectedId = null;
+  root.classList.add('gallery-open');
   triggerBtn?.setAttribute('aria-expanded', 'true');
   stackPosition.dataset.parked = 'true';
   stackPosition.classList.remove('is-visible', 'no-transition');
@@ -1001,6 +1008,7 @@ function closeGalleryToRest() {
   state.view = 'rest';
   state.pinned = false;
   state.selectedId = null;
+  root.classList.remove('gallery-open');
   stackButton.dataset.fanned = 'false';
   triggerBtn?.setAttribute('aria-expanded', 'false');
   framesMain.inert = false;
@@ -1108,8 +1116,16 @@ function closeGalleryToRest() {
   });
 }
 
+const fineHoverQuery = window.matchMedia('(hover: hover) and (pointer: fine)');
+
 function bindTriggerEvents(btn) {
   if (!btn) return;
+  let lastPointerType = '';
+
+  btn.addEventListener('pointerdown', event => {
+    lastPointerType = event.pointerType || '';
+  });
+
   btn.addEventListener('pointerenter', event => {
     if (event.pointerType === 'mouse') {
       stackButton.dataset.fanned = 'false';
@@ -1126,6 +1142,7 @@ function bindTriggerEvents(btn) {
 
   btn.addEventListener('focus', () => {
     if (suppressTriggerFocus) return;
+    if (!fineHoverQuery.matches || lastPointerType === 'touch') return;
     if (state.view === 'rest') showPreviewStack(false);
   });
 
@@ -1138,6 +1155,12 @@ function bindTriggerEvents(btn) {
 
   btn.addEventListener('click', () => {
     clearHoverTimer();
+    const isTouchLike = lastPointerType === 'touch' || lastPointerType === 'pen' || !fineHoverQuery.matches;
+    lastPointerType = '';
+    if (isTouchLike) {
+      openScatteredGallery();
+      return;
+    }
     if (state.view === 'rest') {
       showPreviewStack(true);
       stackButton.dataset.fanned = 'true';
@@ -1247,6 +1270,17 @@ document.addEventListener('keydown', event => {
 });
 
 window.addEventListener('resize', () => {
+  const nextRestY = getRestY();
+  if (nextRestY !== restY) {
+    restY = nextRestY;
+    if (!cord.dragging) {
+      cord.y = restY;
+      cord.vx = 0;
+      cord.vy = 0;
+      cord.bowX = 0;
+      renderCord();
+    }
+  }
   if (state.view === 'preview') positionStack();
 });
 
