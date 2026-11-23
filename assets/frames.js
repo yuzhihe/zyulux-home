@@ -1,4 +1,4 @@
-import { apiBase } from './frames-config.js?v=20261123-02';
+import { apiBase } from './frames-config.js?v=0f3876bd93';
 
 const root = document.documentElement;
 const byId = id => document.getElementById(id);
@@ -34,17 +34,18 @@ function applyTheme(next) {
   syncThemeAttributes();
 }
 
-function triggerThemeSwitch(originX = 20, originY = 0) {
+function triggerThemeSwitch(originX = 20, originY = 0, onReady = null) {
   const next = currentTheme() === 'dark' ? 'light' : 'dark';
   if (!document.startViewTransition || reducedMotion.matches) {
     applyTheme(next);
+    if (onReady) onReady();
     return;
   }
   const x = Math.max(0, originX);
   const y = Math.max(0, originY);
-  const vw = Math.max(window.innerWidth, document.documentElement.clientWidth, window.screen?.width || 0);
-  const vh = Math.max(window.innerHeight, document.documentElement.clientHeight, window.screen?.height || 0);
-  const far = Math.hypot(Math.max(x, vw - x), Math.max(y, vh - y)) + 24;
+  const vw = Math.max(window.innerWidth, root.clientWidth);
+  const vh = Math.max(window.innerHeight, root.clientHeight);
+  const far = Math.ceil(Math.hypot(Math.max(x, vw - x), Math.max(y, vh - y))) + 8;
 
   root.classList.add('theme-switching');
   let vt;
@@ -53,14 +54,18 @@ function triggerThemeSwitch(originX = 20, originY = 0) {
   } catch {
     root.classList.remove('theme-switching');
     applyTheme(next);
+    if (onReady) onReady();
     return;
   }
   vt.ready.then(() => {
+    if (onReady) onReady();
     root.animate(
       { clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${far}px at ${x}px ${y}px)`] },
-      { duration: 680, easing: 'cubic-bezier(.3,.6,.2,1)', pseudoElement: '::view-transition-new(root)' }
+      { duration: 640, easing: 'cubic-bezier(.3,.6,.2,1)', pseudoElement: '::view-transition-new(root)' }
     );
-  }).catch(() => {});
+  }).catch(() => {
+    if (onReady) onReady();
+  });
   vt.finished.finally(() => root.classList.remove('theme-switching'));
 }
 
@@ -140,6 +145,7 @@ function stepCord(now) {
       if (holdMs > HOLD_AURA_DELAY_MS) {
         const raw = Math.min(1, (holdMs - HOLD_AURA_DELAY_MS) / (HOLD_EGG_MS - HOLD_AURA_DELAY_MS));
         const smooth = raw * raw * (3 - 2 * raw);
+        safelight.classList.add('is-active');
         safelight.style.transition = 'none';
         safelight.style.opacity = (smooth * 0.88).toFixed(3);
       }
@@ -153,6 +159,9 @@ function stepCord(now) {
       pendant.classList.remove('is-armed');
       safelight.style.transition = 'opacity 0.32s ease-out';
       safelight.style.opacity = '0';
+      setTimeout(() => {
+        if (!cord.holdStart) safelight.classList.remove('is-active');
+      }, 340);
     }
 
     cord.raf = requestAnimationFrame(stepCord);
@@ -290,22 +299,28 @@ function releaseCord(event) {
   cord.holdStart = 0;
   cord.eggArmed = false;
   pendant.classList.remove('is-armed');
-  safelight.style.transition = 'opacity 0.35s ease-out';
-  safelight.style.opacity = '0';
+  if (safelight.classList.contains('is-active')) {
+    safelight.style.transition = 'opacity 0.35s ease-out';
+    safelight.style.opacity = '0';
+    setTimeout(() => {
+      if (!cord.holdStart) safelight.classList.remove('is-active');
+    }, 360);
+  }
 
   if (wasArmed && studio.showModal) {
     cord.vy = -2.2;
     openStudio();
+    wakeCord();
   } else if (wasClick) {
     cord.vy = 5.4;
     cord.vx = 0.45;
-    requestAnimationFrame(() => triggerThemeSwitch(20, 0));
+    triggerThemeSwitch(20, 0, wakeCord);
   } else if (pulledEnough) {
     cord.vy = -2.6;
-    requestAnimationFrame(() => triggerThemeSwitch(20, 0));
+    triggerThemeSwitch(20, 0, wakeCord);
+  } else {
+    wakeCord();
   }
-
-  wakeCord();
 }
 
 lampHandle.addEventListener('pointerup', releaseCord);
@@ -316,8 +331,7 @@ lampHandle.addEventListener('keydown', event => {
     event.preventDefault();
     cord.vy = 5.2;
     cord.vx = 0.4;
-    wakeCord();
-    requestAnimationFrame(() => triggerThemeSwitch(20, 0));
+    triggerThemeSwitch(20, 0, wakeCord);
   }
 });
 
@@ -466,7 +480,7 @@ const DEFAULT_PHOTOS = [
     id: 'mount-temple',
     title: 'Mount Temple',
     location: 'Alberta, Canada',
-    previewSrc: './assets/mt-temple-portrait.webp',
+    previewSrc: './assets/frames/mt-temple-portrait-540.webp',
     src: './assets/mt-temple-portrait.webp',
     alt: 'The first light touches a snowy summit above a dark forest.',
     caption: 'Mount Temple — First alpine light touching the snow-covered east ridge above Bow Valley in Alberta, Canada.',
@@ -476,7 +490,7 @@ const DEFAULT_PHOTOS = [
     id: 'cloud-sea',
     title: 'Above the Cloud Sea',
     location: 'Stratosphere Study',
-    previewSrc: './assets/cloud-sea-portrait.webp',
+    previewSrc: './assets/frames/cloud-sea-portrait-540.webp',
     src: './assets/cloud-sea-portrait.webp',
     alt: 'A golden horizon glowing over an endless sea of clouds in fine halftone.',
     caption: 'Above the Cloud Sea — Quiet halftone study of dawn breaking across an unbroken marine layer.',
@@ -486,7 +500,7 @@ const DEFAULT_PHOTOS = [
     id: 'isle-of-skye',
     title: 'Under the Weather',
     location: 'Isle of Skye, Scotland',
-    previewSrc: './assets/skye-alt-portrait.jpg',
+    previewSrc: './assets/frames/skye-portrait-540.webp',
     src: './assets/skye-alt-portrait.jpg',
     alt: 'Low clouds hang over a green ridge on the Isle of Skye.',
     caption: 'Under the Weather — Heavy Atlantic rain clouds pressing low against the Trotternish ridge on the Isle of Skye.',
@@ -727,6 +741,7 @@ function openScatteredGallery() {
 
   positionStack();
   if (stackPosition.hidden) {
+    stackPosition.classList.add('no-transition', 'is-visible');
     stackPosition.hidden = false;
   }
 
@@ -751,6 +766,7 @@ function openScatteredGallery() {
   triggerBtn?.setAttribute('aria-expanded', 'true');
   stackPosition.dataset.parked = 'true';
   stackPosition.classList.remove('is-visible', 'no-transition');
+  stackPosition.hidden = true;
 
   dialogEl.hidden = false;
   detailEl.hidden = true;
@@ -767,58 +783,55 @@ function openScatteredGallery() {
 
   requestAnimationFrame(() => {
     if (token !== gallerySessionToken || state.view !== 'gallery') return;
-    dialogEl.classList.add('is-open');
 
     if (!reducedMotion.matches) {
+      // Read all destination rects in one batch before mutating styles or creating animations
+      const lastRects = stageSlots.map(slotEl => {
+        const rect = slotEl.getBoundingClientRect();
+        return {
+          cx: rect.left + rect.width / 2,
+          cy: rect.top + rect.height / 2,
+          width: slotEl.offsetWidth || rect.width
+        };
+      });
+
       stageSlots.forEach((slotEl, idx) => {
         const id = slotEl.dataset.photoId;
         const first = firstGeom.get(id);
-        const last = slotEl.getBoundingClientRect();
-        const lastW = slotEl.offsetWidth || last.width;
-        if (!first || !first.width || !lastW) return;
+        const last = lastRects[idx];
+        if (!first || !first.width || !last.width) return;
 
-        const dx = first.cx - (last.left + last.width / 2);
-        const dy = first.cy - (last.top + last.height / 2);
-        const scale = first.width / lastW;
+        const dx = first.cx - last.cx;
+        const dy = first.cy - last.cy;
+        const scale = first.width / last.width;
+        const fromRot = STACK_ROTATIONS[idx] ?? 0;
+        const toRot = GALLERY_ROTATIONS[idx] ?? 0;
+        const deltaRot = fromRot - toRot;
 
         const slotAnim = slotEl.animate(
           [
             {
-              transform: `translate3d(${dx.toFixed(2)}px, ${dy.toFixed(2)}px, 0) scale(${scale.toFixed(4)})`,
+              transform: `translate3d(${dx.toFixed(2)}px, ${dy.toFixed(2)}px, 0) scale(${scale.toFixed(4)}) rotate(${deltaRot}deg)`,
               opacity: idx >= 3 ? 0 : 1
             },
             {
-              transform: 'translate3d(0px, 0px, 0) scale(1)',
+              transform: 'translate3d(0px, 0px, 0) scale(1) rotate(0deg)',
               opacity: 1
             }
           ],
-          { duration: 500, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
+          { duration: 480, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
         );
         activeGalleryAnimations.push(slotAnim);
         slotAnim.onfinish = () => slotAnim.cancel();
-
-        const cardEl = slotEl.querySelector('.photo-stack-gallery__gallery__card');
-        if (cardEl && cardEl.animate) {
-          const fromRot = STACK_ROTATIONS[idx] ?? 0;
-          const toRot = GALLERY_ROTATIONS[idx] ?? 0;
-          const rotAnim = cardEl.animate(
-            [
-              { transform: `rotate(${fromRot}deg)` },
-              { transform: `rotate(${toRot}deg)` }
-            ],
-            { duration: 500, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
-          );
-          activeGalleryAnimations.push(rotAnim);
-          rotAnim.onfinish = () => rotAnim.cancel();
-        }
       });
     }
 
+    dialogEl.classList.add('is-open');
     galleryCloseBtn.focus({ preventScroll: true });
   });
 }
 
-async function openPhotoDetail(photoId) {
+function openPhotoDetail(photoId) {
   const tokenId = ++detailToken;
   const six = getActiveSix();
   const photoIndex = six.findIndex(p => p.id === photoId);
@@ -834,7 +847,6 @@ async function openPhotoDetail(photoId) {
 
   detailFullImg.classList.remove('is-loaded');
   detailFullImg.removeAttribute('src');
-  detailPreviewImg.removeAttribute('src');
 
   state.view = 'detail';
   state.selectedId = photoId;
@@ -845,14 +857,13 @@ async function openPhotoDetail(photoId) {
   detailPreviewImg.alt = photo.alt;
   detailPreviewImg.style.objectPosition = focalPos;
   detailFullImg.style.objectPosition = focalPos;
+  if (detailPreviewImg.src !== previewUrl) {
+    detailPreviewImg.src = previewUrl;
+  }
   detailCaption.textContent = photo.caption || `${photo.title}${photo.location ? ` — ${photo.location}` : ''}`;
 
-  detailEl.style.visibility = 'hidden';
   detailEl.hidden = false;
-  detailPreviewImg.src = previewUrl;
-
-  await detailPreviewImg.decode().catch(() => {});
-  if (tokenId !== detailToken || state.view !== 'detail' || state.selectedId !== photoId) return;
+  const toRect = detailMedia.getBoundingClientRect();
 
   stageSlots.forEach(slot => {
     slot.disabled = true;
@@ -864,9 +875,6 @@ async function openPhotoDetail(photoId) {
       delete slot.dataset.selected;
     }
   });
-
-  const toRect = detailMedia.getBoundingClientRect();
-  detailEl.style.visibility = '';
 
   if (!reducedMotion.matches && fromRect.width && toRect.width) {
     const dx = (fromRect.left + fromRect.width / 2) - (toRect.left + toRect.width / 2);
@@ -883,8 +891,9 @@ async function openPhotoDetail(photoId) {
           transform: 'translate3d(0px, 0px, 0) scale(1, 1) rotate(0deg)'
         }
       ],
-      { duration: 460, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'both' }
+      { duration: 440, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
     );
+    activeGalleryAnimations.push(anim);
     anim.onfinish = () => anim.cancel();
   }
 
@@ -919,7 +928,6 @@ async function openPhotoDetail(photoId) {
 }
 
 function clearDetailImages() {
-  detailPreviewImg.removeAttribute('src');
   detailFullImg.removeAttribute('src');
   detailFullImg.classList.remove('is-loaded');
 }
@@ -935,6 +943,7 @@ function closePhotoDetailToGallery() {
   const stageSlots = Array.from(galleryStage.querySelectorAll('.photo-stack-gallery__gallery__slot'));
   const selectedSlot = stageSlots.find(el => el.dataset.photoId === photoId);
   const detailRect = detailMedia.getBoundingClientRect();
+  const lastRect = selectedSlot?.getBoundingClientRect();
 
   state.view = 'gallery';
   state.selectedId = null;
@@ -950,35 +959,25 @@ function closePhotoDetailToGallery() {
     delete slot.dataset.selected;
   });
 
-  if (selectedSlot && detailRect.width && !reducedMotion.matches) {
-    const last = selectedSlot.getBoundingClientRect();
-    const dx = (detailRect.left + detailRect.width / 2) - (last.left + last.width / 2);
-    const dy = (detailRect.top + detailRect.height / 2) - (last.top + last.height / 2);
-    const sx = detailRect.width / last.width;
-    const sy = detailRect.height / last.height;
+  if (selectedSlot && lastRect && detailRect.width && !reducedMotion.matches) {
+    const dx = (detailRect.left + detailRect.width / 2) - (lastRect.left + lastRect.width / 2);
+    const dy = (detailRect.top + detailRect.height / 2) - (lastRect.top + lastRect.height / 2);
+    const sx = detailRect.width / lastRect.width;
+    const sy = detailRect.height / lastRect.height;
 
-    const cardEl = selectedSlot.querySelector('.photo-stack-gallery__gallery__card');
     const anim = selectedSlot.animate(
       [
-        { transform: `translate3d(${dx.toFixed(2)}px, ${dy.toFixed(2)}px, 0) scale(${sx.toFixed(4)}, ${sy.toFixed(4)})` },
-        { transform: 'translate3d(0px, 0px, 0) scale(1, 1)' }
+        {
+          transform: `translate3d(${dx.toFixed(2)}px, ${dy.toFixed(2)}px, 0) scale(${sx.toFixed(4)}, ${sy.toFixed(4)}) rotate(${-cardRotation}deg)`
+        },
+        {
+          transform: 'translate3d(0px, 0px, 0) scale(1, 1) rotate(0deg)'
+        }
       ],
-      { duration: 420, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
+      { duration: 400, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
     );
     activeGalleryAnimations.push(anim);
     anim.onfinish = () => anim.cancel();
-
-    if (cardEl && cardEl.animate) {
-      const rotAnim = cardEl.animate(
-        [
-          { transform: 'rotate(0deg)' },
-          { transform: `rotate(${cardRotation}deg)` }
-        ],
-        { duration: 420, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
-      );
-      activeGalleryAnimations.push(rotAnim);
-      rotAnim.onfinish = () => rotAnim.cancel();
-    }
   }
 }
 
@@ -997,13 +996,30 @@ function closeGalleryToRest() {
   positionStack();
   clearTimeout(stackHideTimer);
   delete stackPosition.dataset.parked;
-  stackPosition.classList.remove('is-visible', 'no-transition');
+  stackPosition.classList.add('no-transition', 'is-visible');
   stackPosition.hidden = false;
 
   const stackSlots = new Map(
     Array.from(stackButton.querySelectorAll('.photo-stack-gallery__stack__slot'), el => [el.dataset.photoId, el])
   );
   const stageSlots = Array.from(galleryStage.querySelectorAll('.photo-stack-gallery__gallery__slot'));
+
+  // Batch all geometry reads at true scale(1) before hiding stackPosition or mutating DOM classes
+  const collapseMetrics = !reducedMotion.matches && stageSlots.length
+    ? stageSlots.map((slotEl, idx) => {
+        const id = slotEl.dataset.photoId;
+        const targetSlot = stackSlots.get(id);
+        const targetCard = targetSlot?.querySelector('.photo-stack-gallery__stack__card') || targetSlot;
+        const first = slotEl.getBoundingClientRect();
+        const firstW = slotEl.offsetWidth || first.width;
+        const last = targetCard?.getBoundingClientRect();
+        const lastW = targetCard?.offsetWidth || last?.width || 0;
+        return { slotEl, idx, first, firstW, last, lastW };
+      })
+    : [];
+
+  stackPosition.classList.remove('is-visible', 'no-transition');
+  stackPosition.hidden = true;
 
   state.view = 'rest';
   state.pinned = false;
@@ -1015,40 +1031,19 @@ function closeGalleryToRest() {
   syncCloseButton(false);
   dialogEl.classList.remove('is-open');
 
-  if (!reducedMotion.matches && stageSlots.length) {
+  if (collapseMetrics.length) {
     let completed = 0;
-    const total = stageSlots.length;
+    const total = collapseMetrics.length;
     const collapseAnims = [];
 
     const finalizeCollapse = () => {
       if (token !== gallerySessionToken || state.view !== 'rest') return;
-      stackPosition.classList.add('no-transition', 'is-visible');
-      void stackPosition.offsetWidth;
       dialogEl.hidden = true;
+      stackPosition.hidden = true;
       collapseAnims.forEach(a => a.cancel());
-
-      requestAnimationFrame(() => {
-        if (token !== gallerySessionToken || state.view !== 'rest') return;
-        stackPosition.classList.remove('no-transition');
-        stackPosition.classList.remove('is-visible');
-        clearTimeout(stackHideTimer);
-        stackHideTimer = setTimeout(() => {
-          if (token === gallerySessionToken && state.view === 'rest') {
-            stackPosition.hidden = true;
-          }
-        }, 200);
-      });
     };
 
-    stageSlots.forEach((slotEl, idx) => {
-      const id = slotEl.dataset.photoId;
-      const targetSlot = stackSlots.get(id);
-      const targetCard = targetSlot?.querySelector('.photo-stack-gallery__stack__card') || targetSlot;
-      const first = slotEl.getBoundingClientRect();
-      const firstW = slotEl.offsetWidth || first.width;
-      const last = targetCard?.getBoundingClientRect();
-      const lastW = targetCard?.offsetWidth || last?.width || 0;
-
+    collapseMetrics.forEach(({ slotEl, idx, first, firstW, last, lastW }) => {
       if (!firstW || !last || !lastW) {
         completed++;
         if (completed >= total) finalizeCollapse();
@@ -1058,46 +1053,49 @@ function closeGalleryToRest() {
       const dx = (last.left + last.width / 2) - (first.left + first.width / 2);
       const dy = (last.top + last.height / 2) - (first.top + first.height / 2);
       const scale = lastW / firstW;
+      const fromRot = GALLERY_ROTATIONS[idx] ?? 0;
+      const toRot = STACK_ROTATIONS[idx] ?? 0;
+      const deltaRot = toRot - fromRot;
 
       const keyframes = idx < 3
         ? [
-            { transform: 'translate3d(0px, 0px, 0) scale(1)', opacity: 1 },
-            { transform: `translate3d(${dx.toFixed(2)}px, ${dy.toFixed(2)}px, 0) scale(${scale.toFixed(4)})`, opacity: 1 }
+            {
+              transform: 'translate3d(0px, 0px, 0) scale(1) rotate(0deg)',
+              opacity: 1
+            },
+            {
+              transform: `translate3d(${dx.toFixed(2)}px, ${dy.toFixed(2)}px, 0) scale(${scale.toFixed(4)}) rotate(${deltaRot}deg)`,
+              opacity: 1,
+              offset: 0.74
+            },
+            {
+              transform: `translate3d(${dx.toFixed(2)}px, ${(dy + 2).toFixed(2)}px, 0) scale(${(scale * 0.96).toFixed(4)}) rotate(${deltaRot}deg)`,
+              opacity: 0
+            }
           ]
         : [
-            { transform: 'translate3d(0px, 0px, 0) scale(1)', opacity: 1 },
             {
-              transform: `translate3d(${(dx * 0.72).toFixed(2)}px, ${(dy * 0.72).toFixed(2)}px, 0) scale(${(1 + (scale - 1) * 0.72).toFixed(4)})`,
-              opacity: 0,
-              offset: 0.6
+              transform: 'translate3d(0px, 0px, 0) scale(1) rotate(0deg)',
+              opacity: 1
             },
-            { transform: `translate3d(${dx.toFixed(2)}px, ${dy.toFixed(2)}px, 0) scale(${scale.toFixed(4)})`, opacity: 0 }
+            {
+              transform: `translate3d(${(dx * 0.74).toFixed(2)}px, ${(dy * 0.74).toFixed(2)}px, 0) scale(${(1 + (scale - 1) * 0.74).toFixed(4)}) rotate(${(deltaRot * 0.74).toFixed(2)}deg)`,
+              opacity: 0,
+              offset: 0.56
+            },
+            {
+              transform: `translate3d(${dx.toFixed(2)}px, ${dy.toFixed(2)}px, 0) scale(${scale.toFixed(4)}) rotate(${deltaRot}deg)`,
+              opacity: 0
+            }
           ];
 
       const anim = slotEl.animate(keyframes, {
-        duration: 380,
+        duration: 420,
         easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
         fill: 'forwards'
       });
       collapseAnims.push(anim);
       activeGalleryAnimations.push(anim);
-
-      if (idx < 3) {
-        const cardEl = slotEl.querySelector('.photo-stack-gallery__gallery__card');
-        if (cardEl && cardEl.animate) {
-          const fromRot = GALLERY_ROTATIONS[idx] ?? 0;
-          const toRot = STACK_ROTATIONS[idx] ?? 0;
-          const rotAnim = cardEl.animate(
-            [
-              { transform: `rotate(${fromRot}deg)` },
-              { transform: `rotate(${toRot}deg)` }
-            ],
-            { duration: 380, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'forwards' }
-          );
-          collapseAnims.push(rotAnim);
-          activeGalleryAnimations.push(rotAnim);
-        }
-      }
 
       anim.onfinish = () => {
         completed++;
