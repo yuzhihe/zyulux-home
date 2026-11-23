@@ -4,8 +4,8 @@ const fs=require('node:fs');
 const vm=require('node:vm');
 const path=require('node:path');
 const html=fs.readFileSync(path.join(__dirname,'../index.html'),'utf8');
-const {computePullback:compute,computeStory,storyLayout}=vm.runInNewContext(html.slice(html.indexOf('function computePullback('),
-  html.indexOf('// END pull-back geometry'))+';({computePullback,computeStory,storyLayout})');
+const {computePullback:compute,computeStory,storyLayout,buildPullbackKeyframes,buildActKeyframes}=vm.runInNewContext(html.slice(html.indexOf('function computePullback('),
+  html.indexOf('// END pull-back geometry'))+';({computePullback,computeStory,storyLayout,buildPullbackKeyframes,buildActKeyframes})');
 const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-8,`${a} should equal ${b}`);
 for(const [width,height] of [[375,667],[390,844],[768,1024],[1366,768],[1440,900],
   [2560,1080],[844,390],[1920,440],[3440,1440]]){
@@ -113,4 +113,32 @@ test('settled composition protects the note on normal and shallow viewports',()=
     if(roomH+gap+storyH<=height-72) assert.ok(top>=44);
     else near(noteTop+storyH,height-28);
   }
+});
+
+test('ScrollTimeline keyframes preserve endpoints, strict offsets, and act lighting',()=>{
+  const viewport={width:1440,height:900,visibleHeight:900,largeHeight:900,positionY:.52};
+  const end=compute(1,viewport);
+  const kf=buildPullbackKeyframes(viewport,1260,720,120,end.scale);
+  for(const [name,list] of Object.entries(kf)){
+    assert.equal(list[0].offset,0,`${name} starts at 0`);
+    assert.equal(list.at(-1).offset,1,`${name} ends at 1`);
+    for(let i=1;i<list.length;i++) assert.ok(list[i].offset>list[i-1].offset,`${name} offsets strictly increase`);
+  }
+  assert.equal(kf.sky[0].transform,'matrix(1,0,0,1,0,0)');
+  assert.equal(kf.scene[0].opacity,0);
+  assert.equal(kf.scene.at(-1).opacity,1);
+  assert.equal(kf.rim[0].opacity,0);
+  assert.equal(kf.rim.at(-1).opacity,1);
+  assert.equal(kf.primary[0].opacity,0);
+  assert.equal(kf.primary.at(-1).opacity,1);
+  assert.equal(kf.aside[0].opacity,0);
+  assert.equal(kf.aside.at(-1).opacity,1);
+  const act1=buildActKeyframes(viewport,1260,720,1);
+  const act3=buildActKeyframes(viewport,1260,720,3);
+  near(act1.exposure[0].opacity,.64);
+  near(act3.exposure[0].opacity,.86);
+  near(act3.spill[0].opacity,.50*.15);
+  near(act3.mask[0].opacity,1);
+  near(act3.mask.at(-1).opacity,0);
+  near(act1.exposure.at(-1).opacity,0);
 });

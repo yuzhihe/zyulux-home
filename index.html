@@ -43,6 +43,8 @@
     .stage[data-act="2"] .mask-halftone,
     .stage[data-act="3"] .mask-halftone { opacity:1; }
     .stage[data-act="3"] .mask-night { opacity:1; }
+    .stage[data-act="1"] .act-masks,
+    .stage[data-act="4"] .act-masks { visibility:hidden; }
     html.pullback { overflow-y:auto; }
     /* Reveal the native desktop scrollbar at the right edge. At rest the
        landing image retains its original full-bleed viewport and crop. */
@@ -54,26 +56,30 @@
     .pullback body { height:calc(100dvh + 140svh + 80svh); }
     .pullback .stage { position:fixed; inset:0 auto auto 0; }
     html.menu-locked,html.menu-locked body { overflow:hidden; overscroll-behavior:none; }
-    .room-matte { position:absolute; inset:0; opacity:0; background:var(--ink); }
     .sky-window,.sky-camera,.act-masks,.room-scene { position:absolute; inset:0; }
-    .sky-camera,.room-frame { transform-origin:0 0; }
-    .act-masks { pointer-events:none; }
-    .room-scene { pointer-events:none; opacity:0; }
-    .stage.is-pulling .sky-camera,.stage.is-pulling .room-frame { will-change:transform; }
-    .stage:not(.is-pulling) .room-scene { visibility:hidden; }
-    .room-frame { position:absolute; width:1376px; height:768px; }
-    .room-frame.has-finish::before,.room-frame.has-finish::after { content:""; position:absolute; pointer-events:none; opacity:var(--finish,0); }
-    /* Mask out the print itself so the wall wash never tints the open window. */
-    .room-frame::before { inset:-30%; padding:230.4px 412.8px;
-      background:radial-gradient(ellipse 49% 48% at 50% 56%,rgb(244 200 140 / .048),transparent);
-      -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0); -webkit-mask-composite:xor;
-      mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0); mask-composite:exclude; }
-    .room-frame::after { inset:0; border-radius:var(--cut); box-shadow:inset 0 var(--rim) rgb(255 255 255 / .056),inset 0 0 0 var(--rim) rgb(255 255 255 / .025); }
-    .room-frame img,.room-light { border-radius:var(--cut); }
+    .sky-window { z-index:1; }
+    .sky-camera,.room-frame,.room-wash,.room-rim { transform-origin:0 0; }
+    .act-masks { pointer-events:none; will-change:opacity; }
+    .room-scene { z-index:2; pointer-events:none; opacity:0; contain:layout style; }
+    .stage.pullback-ready .sky-camera,.stage.pullback-ready .room-frame,
+    .stage.pullback-ready .matte-bar,.stage.pullback-ready .room-wash,.stage.pullback-ready .room-rim { will-change:transform,opacity; }
+    .stage:not(.pullback-ready) .room-scene { visibility:hidden; }
+    .stage.is-pulling .landscape { background:var(--ink); }
+    .matte-bar { position:absolute; inset:0; background:var(--ink); pointer-events:none; }
+    .room-wash { position:absolute; left:0; top:0; pointer-events:none; opacity:0; }
+    .room-frame { position:absolute; left:0; top:0; width:1376px; height:768px; overflow:hidden; contain:layout style; }
+    .room-frame img,.room-exposure,.room-spill { position:absolute; inset:0; width:100%; height:100%; display:block; }
+    .room-exposure,.room-spill { pointer-events:none; will-change:opacity; }
+    .room-rim { position:absolute; left:0; top:0; border-radius:2px; opacity:0; pointer-events:none;
+      box-shadow:inset 0 1px rgb(255 255 255 / .056),inset 0 0 0 1px rgb(255 255 255 / .025); }
+    .room-blackout { position:absolute; inset:0; background:var(--ink); opacity:0; pointer-events:none;
+      transition:opacity 1.2s cubic-bezier(.4,0,.2,1); will-change:opacity; }
+    .stage.is-blackout .room-blackout { opacity:.80; transition:opacity 1.05s cubic-bezier(.4,0,.6,1); }
     .story { display:none; position:absolute; z-index:3; pointer-events:none; color:#f2f2f0;
       font:400 clamp(20px,2.15vw,30px)/1.48 Georgia,'Times New Roman',serif; letter-spacing:-.032em; }
     .pullback .story { display:block; }
-    .story:not(.is-revealing) { visibility:hidden; }
+    .stage:not(.pullback-ready) .story { visibility:hidden; }
+    .stage.pullback-ready .story,.stage.pullback-ready .story p { will-change:transform,opacity; }
     .story:not([inert]) { pointer-events:auto; }
     .story p { margin:0; opacity:0; }
     .story .aside { margin-top:.45em; color:rgba(242,242,240,.44); }
@@ -85,18 +91,13 @@
     .story-link:hover,.story-link:focus-visible { color:var(--accent); text-decoration-color:var(--accent); }
     @media (max-width:700px) and (orientation:portrait) { .story { font-size:clamp(19px,5.2vw,24px); } }
     .story-travel { height:80svh; padding-top:max(44px,calc(env(safe-area-inset-top) + 20px)); padding-bottom:max(28px,calc(env(safe-area-inset-bottom) + 12px)); }
-    .room-frame img,.room-light { position:absolute; inset:0; width:100%; height:100%; }
-    .room-light { -webkit-mask-size:100% 100%; mask-size:100% 100%; background:transparent; }
-    .exposure,.spill { position:absolute; inset:0; }
-    .exposure { background:#060e1b; }
-    .spill { background:radial-gradient(ellipse 25% 37% at 52% 48%,rgb(244 200 140 / .52),transparent 100%); }
     .room-still { display:none; position:absolute; left:490px; top:185px; width:392px; height:370px; background-size:100% 100%; }
     .travel { display:none; position:fixed; top:0; right:100%; width:100lvh; height:140svh; visibility:hidden; pointer-events:none; }
     .pullback .travel { display:block; }
     @media (prefers-reduced-motion:reduce) {
       .pullback .story p { transition:opacity 180ms ease!important; }
       .room-still { display:block; }
-      .stage:not(.is-pulling) .room-scene { visibility:visible; }
+      .matte-bar { display:none; }
       .pullback .room-scene { background:var(--ink); transition:opacity 180ms ease!important; }
     }
     .loop-mask { position:absolute; inset:0; z-index:4; pointer-events:none; background:var(--ink); opacity:0; transition:opacity 1.2s cubic-bezier(.4,0,.2,1); will-change:opacity; }
@@ -177,7 +178,6 @@
 <body>
   <main class="stage" id="stage" data-act="1">
     <div class="landscape" id="landscape" aria-hidden="true">
-      <div class="room-matte" id="roomMatte"></div>
       <div class="sky-window" id="skyWindow">
         <div class="sky-camera" id="skyCamera">
           <div class="landscape-media" id="landscapeMedia">
@@ -191,15 +191,23 @@
           <div class="mask-halftone"></div>
           <div class="mask-night"></div>
         </div>
+        <div class="loop-mask" id="loopMask"></div>
       </div>
       <div class="room-scene" id="roomScene">
+        <div class="matte-bar" id="matteTop"></div>
+        <div class="matte-bar" id="matteBottom"></div>
+        <div class="matte-bar" id="matteLeft"></div>
+        <div class="matte-bar" id="matteRight"></div>
+        <canvas class="room-wash" id="roomWash" width="384" height="216"></canvas>
         <div class="room-frame" id="roomFrame">
           <div class="room-still" id="roomStill"></div>
           <img id="roomPhoto" alt="" />
-          <div class="room-light" id="roomLight"><div class="exposure"></div><div class="spill"></div></div>
+          <canvas class="room-exposure" id="roomExposure" width="688" height="384"></canvas>
+          <canvas class="room-spill" id="roomSpill" width="344" height="192"></canvas>
         </div>
+        <div class="room-rim" id="roomRim"></div>
+        <div class="room-blackout" id="roomBlackout"></div>
       </div>
-      <div class="loop-mask" id="loopMask"></div>
     </div>
     <section class="story" id="story" aria-label="Note" inert>
       <p>I’ve been building two small sites, <a class="story-link" href="https://ce.zyulux.com/" target="_blank" rel="noopener">Context English</a> and <a class="story-link" href="https://cj.zyulux.com/" target="_blank" rel="noopener">CanJournal</a>.</p>
@@ -401,9 +409,13 @@
       if(poster.naturalWidth) stage.classList.add('is-loaded');
     }
     // 3-act sequence -> Act 1: original video, Act 2: halftone dots, Act 3: halftone + night, Act 4: static original photo forever.
-    let act=1,sequenceDone=false,loopTimer=0,holdTimer=0,fadingOut=false;
+    let act=1,sequenceDone=false,loopTimer=0,holdTimer=0,fadingOut=false,scrollPaused=false,scrollResumeTimer=0;
     function clearLoopTimers(){
       clearTimeout(loopTimer);clearTimeout(holdTimer);loopTimer=0;holdTimer=0;
+    }
+    function setBlackout(on){
+      loopMask?.classList.toggle('is-black',on);
+      stage.classList.toggle('is-blackout',on);
     }
     function setAct(nextAct){
       act=nextAct;
@@ -412,9 +424,9 @@
     }
     function finishResetAndBrighten(){
       if(!video || !loopMask) return;
-      if(!reducedMotion.matches && !document.hidden) video.play().catch(()=>{});
+      if(!reducedMotion.matches && !document.hidden && !scrollPaused) video.play().catch(()=>{});
       holdTimer=setTimeout(()=>{
-        loopMask.classList.remove('is-black');
+        setBlackout(false);
         holdTimer=setTimeout(()=>{
           fadingOut=false;
           scheduleLoopFade();
@@ -425,7 +437,7 @@
       if(!video || !loopMask || fadingOut || sequenceDone) return;
       fadingOut=true;
       clearLoopTimers();
-      loopMask.classList.add('is-black');
+      setBlackout(true);
       loopTimer=setTimeout(()=>{
         if(act>=3){
           // End of Act 3 -> settle permanently on the static original image
@@ -434,7 +446,7 @@
           video.pause();
           video.classList.remove('is-ready');
           holdTimer=setTimeout(()=>{
-            loopMask.classList.remove('is-black');
+            setBlackout(false);
             fadingOut=false;
           },100);
           return;
@@ -453,7 +465,7 @@
       },1050);
     }
     function scheduleLoopFade(){
-      if(fadingOut || sequenceDone) return;
+      if(fadingOut || sequenceDone || scrollPaused) return;
       clearLoopTimers();
       if(!video || !loopMask || video.paused || reducedMotion.matches || document.hidden) return;
       const dur=video.duration;
@@ -468,11 +480,28 @@
     }
     function syncVideo(){
       if(!video || sequenceDone) return;
-      if(reducedMotion.matches || document.hidden){
-        fadingOut=false;clearLoopTimers();loopMask?.classList.remove('is-black');video.pause();
+      if(reducedMotion.matches || document.hidden || scrollPaused){
+        if(!scrollPaused){ fadingOut=false; setBlackout(false); }
+        clearLoopTimers();
+        video.pause();
       } else {
         video.play().then(scheduleLoopFade).catch(()=>{});
       }
+    }
+    function pauseVideoForScroll(){
+      if(!video || sequenceDone || reducedMotion.matches || document.hidden) return;
+      clearTimeout(scrollResumeTimer);
+      if(!fadingOut && !scrollPaused){
+        scrollPaused=true;
+        clearLoopTimers();
+        video.pause();
+      }
+      scrollResumeTimer=setTimeout(()=>{
+        scrollResumeTimer=0;
+        if(!scrollPaused) return;
+        scrollPaused=false;
+        syncVideo();
+      },160);
     }
     video?.addEventListener('canplay',()=>{ if(!sequenceDone){ video.classList.add('is-ready'); syncVideo(); } });
     video?.addEventListener('playing',scheduleLoopFade);
@@ -549,25 +578,94 @@
         line1Y:reduced ? 0 : 16*(1-first),line2Y:reduced ? 0 : 14*(1-aside),
         interactive:q>=(reduced ? .45 : .35)};
     }
+    function sampleStops(steps, extras){
+      const pts=[...extras];
+      for(let i=0;i<=steps;i++) pts.push(i/steps);
+      pts.sort((a,b)=>a-b);
+      const out=[];
+      for(const v of pts) if(!out.length || v-out[out.length-1]>1e-6) out.push(v);
+      return out;
+    }
+    function buildActKeyframes(viewport, distance, storyDistance, act=1){
+      const total=distance+storyDistance, split=distance/total;
+      const pStops=sampleStops(32,[.002,.30,.68,.82,.90]);
+      const exposure=[], spill=[], mask=[];
+      for(const p of pStops){
+        const g=computePullback(p,viewport,{act});
+        const offset=p*split;
+        exposure.push({offset,opacity:g.exposure});
+        spill.push({offset,opacity:g.glow});
+        mask.push({offset,opacity:(act===2 || act===3) ? g.mask : 1});
+      }
+      exposure.push({offset:1,opacity:0});
+      spill.push({offset:1,opacity:0});
+      mask.push({offset:1,opacity:(act===2 || act===3) ? 0 : 1});
+      return {exposure,spill,mask};
+    }
+    function buildPullbackKeyframes(viewport, distance, storyDistance, maxLift, endScale){
+      const total=distance+storyDistance, split=distance/total;
+      const {width,height}=viewport;
+      const visible=viewport.visibleHeight ?? height;
+      const py=viewport.positionY ?? (width<=700 ? .5 : .52);
+      const base=Math.max(width/2000,visible/1125);
+      const bx=(width-2000*base)/2, by=py*(visible-1125*base);
+      const mat=(s,x,y)=>`matrix(${s},0,0,${s},${x},${y})`;
+      const pStops=sampleStops(48,[.002,.30,.68,.82,.90]);
+      const qStops=sampleStops(16,[.18,.46,.62,.92]).filter(q=>q>0);
+
+      const sky=[], frame=[], matteTop=[], matteBottom=[], matteLeft=[], matteRight=[];
+      const rim=[], wash=[], story=[], primary=[], aside=[];
+      const pushPoint=(offset,p,q)=>{
+        const g=computePullback(p,viewport,{act:1});
+        const note=computeStory(q,{maxLift,reduced:false});
+        const dy=(visible-height)/2-note.lift;
+        const rx=g.x, ry=g.y+dy, rw=1376*g.scale, rh=768*g.scale;
+        if(p===0){
+          sky.push({offset,transform:'matrix(1,0,0,1,0,0)'});
+        } else {
+          const ratio=g.skyScale/base;
+          sky.push({offset,transform:mat(ratio,g.skyX-ratio*bx,g.skyY+dy-ratio*by)});
+        }
+        frame.push({offset,transform:mat(g.scale,rx,ry)});
+        matteTop.push({offset,transform:`translate3d(0,${Math.min(visible,ry+.5)-visible}px,0)`});
+        matteBottom.push({offset,transform:`translate3d(0,${Math.max(0,ry+rh-.5)}px,0)`});
+        matteLeft.push({offset,transform:`translate3d(${Math.min(width,rx+.5)-width}px,0,0)`});
+        matteRight.push({offset,transform:`translate3d(${Math.max(0,rx+rw-.5)}px,0,0)`});
+        const rel=g.scale/endScale;
+        rim.push({offset,opacity:g.plateFinish,transform:mat(rel,rx,ry)});
+        wash.push({offset,opacity:g.plateFinish,transform:mat(rel,rx-.3*rw,ry-.3*rh)});
+        story.push({offset,transform:`translate3d(0,${-note.lift}px,0)`});
+        primary.push({offset,opacity:note.line1Opacity,transform:`translate3d(0,${note.line1Y}px,0)`});
+        aside.push({offset,opacity:note.line2Opacity,transform:`translate3d(0,${note.line2Y}px,0)`});
+      };
+      for(const p of pStops) pushPoint(p*split,p,0);
+      for(const q of qStops) pushPoint(split+q*(1-split),1,q);
+      const scene=[{offset:0,opacity:0},{offset:Math.min(.002,split*.004),opacity:1},{offset:1,opacity:1}];
+      return {sky,frame,scene,matteTop,matteBottom,matteLeft,matteRight,rim,wash,story,primary,aside};
+    }
     // END pull-back geometry
 
     function setupPullback(){
       const get=id=>document.getElementById(id);
       const frame=get('roomFrame'),photo=get('roomPhoto');
-      if(!frame || !window.ResizeObserver || !photo.decode || !window.CSS?.supports('height:140svh') ||
-          !(CSS.supports('mask-image','url("")') || CSS.supports('-webkit-mask-image','url("")')) ||
-          !CSS.supports('clip-path','inset(0px round 8px)') || !image.animate) return;
+      if(!frame || !window.ResizeObserver || !photo.decode || !window.CSS?.supports('height:140svh') || !image.animate) return;
       const root=document.documentElement,travel=get('travel'),scene=get('roomScene');
-      const sky=get('skyCamera'),cut=get('skyWindow'),masks=get('actMasks');
-      const light=get('roomLight'),still=get('roomStill'),matte=get('roomMatte');
-      let ready=false,loading=false,raf=0,retreat=null;
+      const sky=get('skyCamera'),masks=get('actMasks'),still=get('roomStill');
+      const exposureEl=get('roomExposure'),spillEl=get('roomSpill');
+      const wash=get('roomWash'),rim=get('roomRim');
+      const matteTop=get('matteTop'),matteBottom=get('matteBottom'),matteLeft=get('matteLeft'),matteRight=get('matteRight');
+      let ready=false,loading=false,raf=0,retreat=null,dirty=true;
+      const supportsTimeline=typeof window.ScrollTimeline==='function' && typeof frame.animate==='function';
+      let timeline=null,timelineAnims=[],actAnims=[],timelineActive=false;
       const story=get('story'),storyTravel=travel.firstElementChild;
       const [primary,aside]=story.children;
-      let width,height,visibleHeight,largeHeight,distance,storyDistance,maxLift=0;
+      let width,height,visibleHeight,largeHeight,distance,storyDistance,maxLift=0,endScale=1;
+      let lastP=-1,lastQ=-1,lastAct=-1,lastReduced=null,lastMask=-1,lastStoryWidth='';
+      let lastPulling=false,lastInert=true;
       const clearScrollEdge=()=>root.classList.remove('scroll-edge');
       window.addEventListener('pointermove',event=>{
         if(event.pointerType==='mouse' && !event.buttons)
-          root.classList.toggle('scroll-edge',event.clientX>=width-24 && event.clientY>64 && !menuOpen);
+          root.classList.toggle('scroll-edge',event.clientX>=width-14 && event.clientY>64 && !menuOpen);
       },{passive:true});
       document.addEventListener('pointerleave',clearScrollEdge);
       window.addEventListener('blur',clearScrollEdge);
@@ -581,6 +679,104 @@
       root.classList.add('pullback');
       window.scrollTo(0,0);
       const matrix=(s,x,y)=>`matrix(${s},0,0,${s},${x},${y})`;
+      function cancelTimelines(){
+        for(const a of timelineAnims) a.cancel();
+        for(const a of actAnims) a.cancel();
+        timelineAnims=[];actAnims=[];timelineActive=false;
+      }
+      function rebuildActTimelines(){
+        if(!timelineActive || !timeline) return;
+        for(const a of actAnims) a.cancel();
+        const viewport={width,height,visibleHeight,largeHeight,positionY:motion && width>700 ? .52 : .5};
+        const kf=buildActKeyframes(viewport,distance,storyDistance,act);
+        const opts={timeline,fill:'both',easing:'linear'};
+        actAnims=[
+          exposureEl.animate(kf.exposure,opts),
+          spillEl.animate(kf.spill,opts),
+          masks.animate(kf.mask,opts)
+        ];
+      }
+      function rebuildTimelines(){
+        cancelTimelines();
+        if(!supportsTimeline || reducedMotion.matches || !ready || distance<=0 || storyDistance<=0) return;
+        const source=document.scrollingElement || document.documentElement;
+        timeline=new ScrollTimeline({source,axis:'block'});
+        const viewport={width,height,visibleHeight,largeHeight,positionY:motion && width>700 ? .52 : .5};
+        const kf=buildPullbackKeyframes(viewport,distance,storyDistance,maxLift,endScale);
+        const opts={timeline,fill:'both',easing:'linear'};
+        // Clear any prior inline fallback overrides so ScrollTimeline owns compositor transforms/opacity.
+        for(const el of [sky,frame,scene,exposureEl,spillEl,masks,matteTop,matteBottom,matteLeft,matteRight,rim,wash,story,primary,aside]){
+          el.style.removeProperty('transform');
+          el.style.removeProperty('opacity');
+        }
+        timelineAnims=[
+          sky.animate(kf.sky,opts),
+          frame.animate(kf.frame,opts),
+          scene.animate(kf.scene,opts),
+          matteTop.animate(kf.matteTop,opts),
+          matteBottom.animate(kf.matteBottom,opts),
+          matteLeft.animate(kf.matteLeft,opts),
+          matteRight.animate(kf.matteRight,opts),
+          rim.animate(kf.rim,opts),
+          wash.animate(kf.wash,opts),
+          story.animate(kf.story,opts),
+          primary.animate(kf.primary,opts),
+          aside.animate(kf.aside,opts)
+        ];
+        timelineActive=true;
+        rebuildActTimelines();
+        syncScrollFlags();
+      }
+      function syncScrollFlags(){
+        const y=window.scrollY;
+        const pulling=!reducedMotion.matches && ready && y>0;
+        if(pulling!==lastPulling){lastPulling=pulling;stage.classList.toggle('is-pulling',pulling);}
+        const inert=!(ready && storyDistance>0 && y>=distance+storyDistance*.35);
+        if(inert!==lastInert){lastInert=inert;story.inert=inert;}
+      }
+      function bakeTextures(){
+        // Pre-bake alpha-masked lighting & wall wash once so scroll stays 100% GPU transform/opacity (0 mask repaints).
+        const exCtx=exposureEl.getContext('2d');
+        if(exCtx){
+          exCtx.clearRect(0,0,688,384);
+          exCtx.globalCompositeOperation='source-over';
+          exCtx.drawImage(photo,0,0,688,384);
+          exCtx.globalCompositeOperation='source-in';
+          exCtx.fillStyle='#060e1b';
+          exCtx.fillRect(0,0,688,384);
+        }
+        const spCtx=spillEl.getContext('2d');
+        if(spCtx){
+          spCtx.clearRect(0,0,344,192);
+          spCtx.globalCompositeOperation='source-over';
+          spCtx.drawImage(photo,0,0,344,192);
+          spCtx.globalCompositeOperation='source-in';
+          spCtx.save();
+          spCtx.translate(344*.52,192*.48);
+          spCtx.scale(344*.25,192*.37);
+          const g=spCtx.createRadialGradient(0,0,0,0,0,1);
+          g.addColorStop(0,'rgba(244,200,140,0.52)');
+          g.addColorStop(1,'rgba(244,200,140,0)');
+          spCtx.fillStyle=g;
+          spCtx.fillRect(-3,-3,6,6);
+          spCtx.restore();
+        }
+        const wCtx=wash.getContext('2d');
+        if(wCtx){
+          wCtx.clearRect(0,0,384,216);
+          wCtx.save();
+          wCtx.translate(384*.5,216*.56);
+          wCtx.scale(384*.49,216*.48);
+          const g=wCtx.createRadialGradient(0,0,0,0,0,1);
+          g.addColorStop(0,'rgba(244,200,140,0.048)');
+          g.addColorStop(1,'rgba(244,200,140,0)');
+          wCtx.fillStyle=g;
+          wCtx.fillRect(-3,-3,6,6);
+          wCtx.restore();
+          // Clear the print interior (matches inset:-30% => 1.6x box) so wash never tints the window.
+          wCtx.clearRect(72,40.5,240,135);
+        }
+      }
       function openMenu(){
         clearScrollEdge();
         root.classList.add('menu-locked');
@@ -594,40 +790,70 @@
           scroll=Math.round(retreat.from*(1-t*t*(3-2*t)));
           window.scrollTo(0,scroll);
         }
-        const p=ready && distance>0 ? (scroll>=distance-1 ? 1 : Math.min(1,Math.max(0,scroll/distance))) : 0;
+        if(timelineActive){
+          syncScrollFlags();
+          if(retreat){
+            if(scroll>0) schedule();
+            else {retreat=null;openMenu();}
+          }
+          return;
+        }
         const reduced=reducedMotion.matches;
+        const p=ready && distance>0 ? (scroll>=distance-1 ? 1 : Math.min(1,Math.max(0,scroll/distance))) : 0;
+        const q=ready && storyDistance>0 ? (scroll>=distance+storyDistance-1 ? 1 : Math.max(0,Math.min(1,(scroll-distance)/storyDistance))) : 0;
+        if(!dirty && !retreat && p===lastP && q===lastQ && act===lastAct && reduced===lastReduced) return;
+        dirty=false;lastP=p;lastQ=q;lastAct=act;lastReduced=reduced;
+
         const viewport={width,height,visibleHeight,largeHeight,positionY:motion && width>700 ? .52 : .5};
         const progress=computePullback(p,viewport,{act});
         const g=reduced ? computePullback(1,viewport) : progress;
-        const q=ready && storyDistance>0 ? (scroll>=distance+storyDistance-1 ? 1 : Math.max(0,Math.min(1,(scroll-distance)/storyDistance))) : 0;
         const note=computeStory(q,{maxLift,reduced});
         const offset=(visibleHeight-height)/2-note.lift;
-        story.classList.toggle('is-revealing',q>0);
-        story.style.transform=`translateY(${-note.lift}px)`;
-        primary.style.opacity=note.line1Opacity;
-        aside.style.opacity=note.line2Opacity;
-        primary.style.transform=`translateY(${note.line1Y}px)`;
-        aside.style.transform=`translateY(${note.line2Y}px)`;
-        if(reduced && note.interactive===story.inert && p>=.45)
-          frame.animate([{opacity:.25},{opacity:1}],{duration:180,easing:'ease-out'});
-        story.inert=!note.interactive;
-        frame.classList.toggle('has-finish',g.plateFinish>0);
-        frame.style.setProperty('--finish',g.plateFinish);
-        frame.style.setProperty('--cut',`${2*g.plateFinish/g.scale}px`);
-        frame.style.setProperty('--rim',`${1/g.scale}px`);
-        stage.classList.toggle('is-pulling',!reduced && p>0);
-        frame.style.transform=matrix(g.scale,g.x,g.y+offset);
-        matte.style.opacity=Number(!reduced && p>0);
-        scene.style.opacity=reduced ? Number(p>=.45) : Number(p>0);
-        light.firstElementChild.style.opacity=g.exposure;
-        light.lastElementChild.style.opacity=g.glow;
-        masks.style.opacity=progress.mask;
-        if(!p || reduced){
-          sky.style.transform='none';cut.style.clipPath='none';
+
+        if(q>0 || note.lift>0){
+          story.style.transform=`translate3d(0,${-note.lift}px,0)`;
+          primary.style.opacity=note.line1Opacity;
+          aside.style.opacity=note.line2Opacity;
+          primary.style.transform=`translate3d(0,${note.line1Y}px,0)`;
+          aside.style.transform=`translate3d(0,${note.line2Y}px,0)`;
         } else {
-          const {x,y,w,h}=g.aperture;
-          // Two pixels of sky under the opaque reveal absorb edge rounding.
-          cut.style.clipPath=`inset(${y+offset-2}px ${width-x-w-2}px ${visibleHeight-y-offset-h-2}px ${x-2}px)`;
+          story.style.transform='none';
+          primary.style.opacity='0';
+          aside.style.opacity='0';
+        }
+        if(reduced && note.interactive===story.inert && p>=.45)
+          for(const el of [frame,rim,wash]) el.animate([{opacity:.25},{opacity:1}],{duration:180,easing:'ease-out'});
+        story.inert=!note.interactive;
+
+        stage.classList.toggle('is-pulling',!reduced && p>0);
+        const rx=g.x, ry=g.y+offset, rw=1376*g.scale, rh=768*g.scale;
+        frame.style.transform=matrix(g.scale,rx,ry);
+        scene.style.opacity=reduced ? Number(p>=.45) : Number(p>0);
+        exposureEl.style.opacity=g.exposure;
+        spillEl.style.opacity=g.glow;
+        const maskOpacity=(act===2 || act===3) ? progress.mask : 1;
+        if(maskOpacity!==lastMask){lastMask=maskOpacity;masks.style.opacity=maskOpacity;}
+
+        if(!reduced && p>0){
+          // Four GPU solid-color matte bars frame the room cleanly with zero clip-path repaint.
+          matteTop.style.transform=`translate3d(0,${Math.min(visibleHeight,ry+.5)-visibleHeight}px,0)`;
+          matteBottom.style.transform=`translate3d(0,${Math.max(0,ry+rh-.5)}px,0)`;
+          matteLeft.style.transform=`translate3d(${Math.min(width,rx+.5)-width}px,0,0)`;
+          matteRight.style.transform=`translate3d(${Math.max(0,rx+rw-.5)}px,0,0)`;
+        }
+        if(g.plateFinish>0){
+          const rel=g.scale/endScale;
+          rim.style.opacity=g.plateFinish;
+          rim.style.transform=matrix(rel,rx,ry);
+          wash.style.opacity=g.plateFinish;
+          wash.style.transform=matrix(rel,rx-.3*rw,ry-.3*rh);
+        } else {
+          rim.style.opacity='0';
+          wash.style.opacity='0';
+        }
+        if(!p || reduced){
+          sky.style.transform='none';
+        } else {
           const base=Math.max(width/2000,visibleHeight/1125), ratio=g.skyScale/base;
           const py=motion && width>700 ? .52 : .5;
           sky.style.transform=matrix(ratio,g.skyX-ratio*(width-2000*base)/2,
@@ -650,9 +876,16 @@
         if(ready){
           // Reduced motion dissolves to one complete, stationary composition.
           const end=computePullback(1,{width,height});
-          const roomH=768*end.scale;
+          endScale=end.scale;
+          const roomW=1376*end.scale, roomH=768*end.scale;
+          frame.style.borderRadius=`${(2/end.scale).toFixed(2)}px`;
+          rim.style.width=roomW+'px';rim.style.height=roomH+'px';
+          wash.style.width=(roomW*1.6)+'px';wash.style.height=(roomH*1.6)+'px';
+          rim.style.transform=matrix(1,end.x,end.y);
+          wash.style.transform=matrix(1,end.x-.3*roomW,end.y-.3*roomH);
+          const wCss=roomW+'px';
           story.style.left=end.x+'px';
-          story.style.width=1376*end.scale+'px';
+          if(lastStoryWidth!==wCss){lastStoryWidth=wCss;story.style.width=wCss;}
           const padding=getComputedStyle(storyTravel);
           const layout=storyLayout(visibleHeight,roomH,story.getBoundingClientRect().height,
             parseFloat(padding.paddingTop),parseFloat(padding.paddingBottom));
@@ -661,19 +894,22 @@
           const frac=end.skyScale/end.scale;
           still.style.backgroundSize=`${2000*frac}px ${1125*frac}px`;
           still.style.backgroundPosition=`${(end.skyX-end.x)/end.scale-490}px ${(end.skyY-end.y)/end.scale-185}px`;
+          rebuildTimelines();
         }
-        if(distance) schedule();
+        dirty=true;
+        if(distance && !timelineActive) schedule();
       }
       function load(){
         if(loading) return;
         loading=true;
+        photo.fetchPriority='low';
         photo.src='assets/room-window.webp';
         Promise.all([photo.decode(),poster.decode()]).then(()=>{
-          const maskImage=`url("${photo.src}")`;
-          light.style.maskImage=maskImage;
-          light.style.webkitMaskImage=maskImage;
+          bakeTextures();
           still.style.backgroundImage='url(assets/cloud-sea-poster.webp)';
-          ready=true;measure();
+          ready=true;
+          stage.classList.add('pullback-ready');
+          measure();
         }).catch(()=>{root.classList.remove('pullback');window.scrollTo(0,0);});
       }
       measure();
@@ -681,20 +917,36 @@
       observer.observe(stage);observer.observe(travel);observer.observe(story);observer.observe(storyTravel);
       if(poster.complete && poster.naturalWidth) load();
       else poster.addEventListener('load',load,{once:true});
-      for(const event of ['wheel','touchstart']) window.addEventListener(event,load,{once:true,passive:true});
-      window.addEventListener('scroll',()=>{load();schedule();},{passive:true});
-      reducedMotion.addEventListener('change',schedule);
+      for(const event of ['wheel','touchstart']) window.addEventListener(event,()=>{
+        load();
+        if(retreat) retreat=null;
+      },{passive:true});
+      window.addEventListener('scroll',()=>{
+        load();
+        pauseVideoForScroll();
+        if(timelineActive){syncScrollFlags();}
+        else schedule();
+      },{passive:true});
+      reducedMotion.addEventListener('change',()=>{
+        rebuildTimelines();
+        dirty=true;
+        if(!timelineActive) schedule();
+      });
       return {
-        sync(){if(ready && distance>0 && window.scrollY>0) schedule();},
+        sync(){
+          if(timelineActive){rebuildActTimelines();return;}
+          dirty=true;
+          if(ready && distance>0 && window.scrollY>0) schedule();
+        },
         open(){
-          if(retreat) return;
+          if(retreat){retreat=null;return;}
           const from=window.scrollY;
           if(from<=0){
-            if(raf){cancelAnimationFrame(raf);paint(performance.now());}
+            if(raf){cancelAnimationFrame(raf);dirty=true;paint(performance.now());}
             openMenu();
             return;
           }
-          retreat={from,start:performance.now(),duration:480+140*Math.max(0,Math.min(1,(from-distance)/storyDistance))};
+          retreat={from,start:performance.now(),duration:480+140*Math.max(0,Math.min(1,storyDistance>0 ? (from-distance)/storyDistance : 0))};
           schedule();
         },
         cancelRetreat(){retreat=null;},
