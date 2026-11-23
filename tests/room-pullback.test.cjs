@@ -1,0 +1,116 @@
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const vm=require('node:vm');
+const path=require('node:path');
+const html=fs.readFileSync(path.join(__dirname,'../index.html'),'utf8');
+const {computePullback:compute,computeStory,storyLayout}=vm.runInNewContext(html.slice(html.indexOf('function computePullback('),
+  html.indexOf('// END pull-back geometry'))+';({computePullback,computeStory,storyLayout})');
+const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-8,`${a} should equal ${b}`);
+for(const [width,height] of [[375,667],[390,844],[768,1024],[1366,768],[1440,900],
+  [2560,1080],[844,390],[1920,440],[3440,1440]]){
+  const at=p=>compute(p,{width,height});
+  test(`framing, aperture coverage and lens at ${width}x${height}`,()=>{
+    const start=at(0),end=at(1),a=start.aperture;
+    assert.ok(a.x<=-3.99 && a.y<=-3.99 && a.x+a.w>=width+3.99 && a.y+a.h>=height+3.99);
+    const base=Math.max(width/2000,height/1125);
+    near(start.skyScale,base);
+    near(start.skyX,(width-2000*base)/2);
+    near(start.skyY,(height-1125*base)*(width<=700 ? .5 : .52));
+    near(end.x*2+1376*end.scale,width);
+    near(end.y*2+768*end.scale,height);
+    near(1376*end.scale,Math.min(1376,width*(width<=700 && height>width ? .86 : .5),height*.76*1376/768));
+    let previous=start.scale;
+    for(let i=0;i<=250;i++){
+      const p=i/250,g=at(p),a=g.aperture;
+      assert.ok(g.scale<=previous);previous=g.scale;
+      near(Math.log(g.scale/start.scale),Math.log(end.scale/start.scale)*p*p*(3-2*p));
+      // At the top the opening extends beyond the screen. Check every exposed
+      // pixel plus the two-pixel bleed beneath all four anti-aliased edges.
+      assert.ok(g.skyX<=Math.max(0,a.x-2)+1e-8 && g.skyY<=Math.max(0,a.y-2)+1e-8);
+      assert.ok(g.skyX+2000*g.skyScale>=Math.min(width,a.x+a.w+2)-1e-8);
+      assert.ok(g.skyY+1125*g.skyScale>=Math.min(height,a.y+a.h+2)-1e-8);
+      assert.ok(g.exposure>=0 && g.exposure<=.64 && g.glow>=0 && g.glow<=.50);
+    }
+    const sunX=(end.skyX+.365*2000*end.skyScale-end.aperture.x)/end.aperture.w;
+    const sunY=(end.skyY+.30*1125*end.skyScale-end.aperture.y)/end.aperture.h;
+    assert.ok(sunX>.20 && sunX<.45 && sunY>.25 && sunY<.5);
+  });
+}
+test('act colour and exposure scrub reversibly and settle to the original artwork',()=>{
+  const at=p=>compute(p,{width:390,height:844});
+  near(at(0).mask,1);near(at(.3).mask,0);near(at(1).mask,0);
+  assert.ok(at(.15).mask>0 && at(.15).mask<1);
+  near(at(0).exposure,.64);near(at(0).glow,.50);
+  near(at(.90).exposure,0);near(at(.82).glow,0);
+  near(at(1).exposure,0);near(at(1).glow,0);
+});
+
+test('room lighting follows the active sky tint until the act mask fades',()=>{
+  const viewport={width:1440,height:900};
+  const at=(p,act)=>compute(p,viewport,{act});
+  const sunrise=at(.10,1),halftone=at(.10,2),night=at(.10,3);
+  near(halftone.exposure,sunrise.exposure+.08*sunrise.mask);
+  near(halftone.glow,sunrise.glow*(1-.25*sunrise.mask));
+  near(night.exposure,sunrise.exposure+.22*sunrise.mask);
+  near(night.glow,sunrise.glow*(1-.85*sunrise.mask));
+  assert.ok(night.exposure>halftone.exposure && halftone.exposure>sunrise.exposure);
+  assert.ok(night.glow<sunrise.glow/2 && night.glow<halftone.glow);
+  assert.deepEqual(at(.10,4),sunrise);
+  assert.deepEqual(compute(.10,viewport),sunrise);
+  near(at(0,3).exposure,.86);
+  for(const p of [.30,1]){
+    for(const act of [2,3,4]) assert.deepEqual(at(p,act),at(p,1));
+  }
+  near(at(1,1).exposure,0);near(at(1,1).glow,0);
+});
+
+test('toolbar changes preserve the room scale and meet the current crop on return',()=>{
+  const width=390,height=750,largeHeight=844;
+  for(const visibleHeight of [690,750,844]){
+    const at=p=>compute(p,{width,height,visibleHeight,largeHeight});
+    const offset=(visibleHeight-height)/2;
+    near(at(0).skyScale,visibleHeight/1125);
+    near(at(0).skyY+offset,0);
+    for(const p of [.05,.3,.6,1]){
+      const g=at(p);
+      near(g.scale,compute(p,{width,height,largeHeight}).scale);
+      assert.ok(g.skyY+offset<=Math.max(0,g.aperture.y+offset-2)+1e-8);
+      assert.ok(g.skyY+offset+1125*g.skyScale>=Math.min(visibleHeight,g.aperture.y+offset+g.aperture.h+2)-1e-8);
+    }
+  }
+});
+
+test('the print finish develops only in the last 32% of the pull-back',()=>{
+  for(const [p,expected] of [[0,0],[.5,0],[.68,0],[.76,.15625],[.84,.5],[1,1]])
+    near(compute(p,{width:1440,height:900}).plateFinish,expected);
+});
+
+test('the editorial voice and aside enter on distinct beats',()=>{
+  const at=q=>computeStory(q,{maxLift:125});
+  const start=at(0),mid=at(.45),end=at(1);
+  near(start.lift,0);near(start.line1Opacity,0);near(start.line2Opacity,0);
+  near(start.line1Y,16);near(start.line2Y,14);assert.equal(start.interactive,false);
+  assert.ok(mid.lift>0 && mid.lift<125 && mid.line1Opacity>mid.line2Opacity);
+  near(at(.18).line1Opacity,0);near(at(.46).line2Opacity,0);
+  near(at(.62).line1Opacity,1);near(at(.92).line2Opacity,1);
+  near(end.lift,125);near(end.line1Y,0);near(end.line2Y,0);
+  assert.equal(at(.349).interactive,false);assert.equal(at(.35).interactive,true);
+  for(const q of [.44,.45,1]){
+    const note=computeStory(q,{maxLift:125,reduced:true}),shown=q>=.45;
+    near(note.lift,shown ? 125 : 0);near(note.line1Opacity,Number(shown));
+    near(note.line2Opacity,Number(shown));assert.equal(note.interactive,shown);
+  }
+});
+
+test('settled composition protects the note on normal and shallow viewports',()=>{
+  for(const [width,height,storyH] of [[1440,900,147],[390,844,160],[844,390,128],[1920,440,191]]){
+    const end=compute(1,{width,height}),roomH=768*end.scale;
+    const {gap,maxLift}=storyLayout(height,roomH,storyH,44,28);
+    const top=end.y-computeStory(1,{maxLift}).lift;
+    const noteTop=top+roomH+gap;
+    assert.ok(maxLift>=0 && noteTop>46 && noteTop+storyH<=height-28+1e-8);
+    if(roomH+gap+storyH<=height-72) assert.ok(top>=44);
+    else near(noteTop+storyH,height-28);
+  }
+});

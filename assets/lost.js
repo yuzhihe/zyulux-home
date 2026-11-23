@@ -447,7 +447,7 @@ function makeModel() {
     // a blur filter for every shape drawn on the full-resolution model.
     shadowCanvas.style.opacity=opacity.toFixed(3);
     shadowCtx.clearRect(0,0,width,height);
-    shadowCtx.fillStyle='#080a0880';
+    shadowCtx.fillStyle='#00000070';
     shadowCtx.beginPath();
     shadowCtx.moveTo(...project(...shadowOutline[0],false));
     for (let i=1;i<shadowOutline.length;i++) {
@@ -460,8 +460,8 @@ function makeModel() {
     shadowCtx.translate(x,y);
     shadowCtx.scale(1,.21);
     const contact=shadowCtx.createRadialGradient(0,0,0,0,0,radius);
-    contact.addColorStop(0,'#070806a0');
-    contact.addColorStop(1,'#07080600');
+    contact.addColorStop(0,'#00000094');
+    contact.addColorStop(1,'#00000000');
     shadowCtx.fillStyle=contact;
     shadowCtx.fillRect(-radius,-radius,2*radius,2*radius);
     shadowCtx.restore();

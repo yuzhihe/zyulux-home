@@ -3,3 +3,4 @@ dns-backup-*.json
 node_modules/
 .aws-sam/
 samconfig.toml
+.review/
