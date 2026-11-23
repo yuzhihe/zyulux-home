@@ -1,4 +1,4 @@
-import { apiBase } from './frames-config.js';
+import { apiBase } from './frames-config.js?v=20261123-02';
 
 const root = document.documentElement;
 const byId = id => document.getElementById(id);
