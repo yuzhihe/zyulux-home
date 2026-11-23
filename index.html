@@ -72,9 +72,10 @@
     .room-exposure,.room-spill { pointer-events:none; will-change:opacity; }
     .room-rim { position:absolute; left:0; top:0; border-radius:2px; opacity:0; pointer-events:none;
       box-shadow:inset 0 1px rgb(255 255 255 / .056),inset 0 0 0 1px rgb(255 255 255 / .025); }
-    .room-blackout { position:absolute; inset:0; background:var(--ink); opacity:0; pointer-events:none;
-      transition:opacity 1.2s cubic-bezier(.4,0,.2,1); will-change:opacity; }
-    .stage.is-blackout .room-blackout { opacity:.80; transition:opacity 1.05s cubic-bezier(.4,0,.6,1); }
+    .room-night,.room-dark { opacity:0; }
+    .wash-wrap,.rim-wrap { position:absolute; inset:0; pointer-events:none; }
+    .stage.is-blackout .room-dark { opacity:1; }
+    .stage.is-blackout :is(.wash-wrap,.rim-wrap) { opacity:0; }
     .story { display:none; position:absolute; z-index:3; pointer-events:none; color:#f2f2f0;
       font:400 clamp(20px,2.15vw,30px)/1.48 Georgia,'Times New Roman',serif; letter-spacing:-.032em; }
     .pullback .story { display:block; }
@@ -100,8 +101,10 @@
       .matte-bar { display:none; }
       .pullback .room-scene { background:var(--ink); transition:opacity 180ms ease!important; }
     }
-    .loop-mask { position:absolute; inset:0; z-index:4; pointer-events:none; background:var(--ink); opacity:0; transition:opacity 1.2s cubic-bezier(.4,0,.2,1); will-change:opacity; }
-    .loop-mask.is-black { opacity:1; transition:opacity 1.05s cubic-bezier(.4,0,.6,1); }
+    .loop-mask { position:absolute; inset:0; z-index:4; pointer-events:none; background:var(--ink); opacity:0; will-change:opacity; }
+    .loop-mask,.room-dark,.wash-wrap,.rim-wrap { transition:opacity 1.2s cubic-bezier(.4,0,.2,1); }
+    .loop-mask.is-black { opacity:1; }
+    .loop-mask.is-black,.stage.is-blackout :is(.room-dark,.wash-wrap,.rim-wrap) { transition:opacity 1.05s cubic-bezier(.4,0,.6,1); }
     .stage:not(.is-loaded) .landscape-media { opacity:0; }
     @starting-style { .stage.is-loaded .landscape-media { opacity:0; } }
     .landscape::after { content:""; position:absolute; inset:0; z-index:5; background:#000; opacity:0; transition:opacity .61s ease; pointer-events:none; }
@@ -198,15 +201,16 @@
         <div class="matte-bar" id="matteBottom"></div>
         <div class="matte-bar" id="matteLeft"></div>
         <div class="matte-bar" id="matteRight"></div>
-        <canvas class="room-wash" id="roomWash" width="384" height="216"></canvas>
+        <div class="wash-wrap"><canvas class="room-wash" id="roomWash" width="384" height="216"></canvas></div>
         <div class="room-frame" id="roomFrame">
           <div class="room-still" id="roomStill"></div>
           <img id="roomPhoto" alt="" />
+          <img class="room-night" id="roomNight" alt="" />
           <canvas class="room-exposure" id="roomExposure" width="688" height="384"></canvas>
           <canvas class="room-spill" id="roomSpill" width="344" height="192"></canvas>
+          <img class="room-dark" id="roomDark" alt="" />
         </div>
-        <div class="room-rim" id="roomRim"></div>
-        <div class="room-blackout" id="roomBlackout"></div>
+        <div class="rim-wrap"><div class="room-rim" id="roomRim"></div></div>
       </div>
     </div>
     <section class="story" id="story" aria-label="Note" inert>
@@ -434,7 +438,7 @@
       },80);
     }
     function triggerBlackTransition(){
-      if(!video || !loopMask || fadingOut || sequenceDone) return;
+      if(!video || !loopMask || fadingOut || sequenceDone || scrollPaused || reducedMotion.matches || document.hidden) return;
       fadingOut=true;
       clearLoopTimers();
       setBlackout(true);
@@ -558,8 +562,9 @@
       const baseExposure=.64*(1-smooth(Math.min(1,p/.90)));
       const baseGlow=.50*(1-smooth(Math.min(1,p/.82)));
       return {scale,x,y,aperture,skyScale,skyX,skyY,mask,plateFinish:smooth(clamp((p-.68)/.32,0,1)),
-        exposure:Math.min(.86,baseExposure+.22*night+.08*halftone),
-        glow:baseGlow*(1-.85*night-.25*halftone)};
+        unlit:Math.min(1,.88*night+.24*halftone),
+        exposure:Math.min(.86,baseExposure+.16*night+.06*halftone),
+        glow:baseGlow*(1-.92*night-.30*halftone)};
     }
     function storyLayout(height, roomH, storyH, topPadding, bottomPadding){
       const gap=Math.max(28,Math.min(48,height*.045));
@@ -589,18 +594,20 @@
     function buildActKeyframes(viewport, distance, storyDistance, act=1){
       const total=distance+storyDistance, split=distance/total;
       const pStops=sampleStops(32,[.002,.30,.68,.82,.90]);
-      const exposure=[], spill=[], mask=[];
+      const unlit=[], exposure=[], spill=[], mask=[];
       for(const p of pStops){
         const g=computePullback(p,viewport,{act});
         const offset=p*split;
+        unlit.push({offset,opacity:g.unlit});
         exposure.push({offset,opacity:g.exposure});
         spill.push({offset,opacity:g.glow});
         mask.push({offset,opacity:(act===2 || act===3) ? g.mask : 1});
       }
+      unlit.push({offset:1,opacity:0});
       exposure.push({offset:1,opacity:0});
       spill.push({offset:1,opacity:0});
       mask.push({offset:1,opacity:(act===2 || act===3) ? 0 : 1});
-      return {exposure,spill,mask};
+      return {unlit,exposure,spill,mask};
     }
     function buildPullbackKeyframes(viewport, distance, storyDistance, maxLift, endScale){
       const total=distance+storyDistance, split=distance/total;
@@ -651,6 +658,7 @@
       if(!frame || !window.ResizeObserver || !photo.decode || !window.CSS?.supports('height:140svh') || !image.animate) return;
       const root=document.documentElement,travel=get('travel'),scene=get('roomScene');
       const sky=get('skyCamera'),masks=get('actMasks'),still=get('roomStill');
+      const nightPhoto=get('roomNight'),darkPhoto=get('roomDark');
       const exposureEl=get('roomExposure'),spillEl=get('roomSpill');
       const wash=get('roomWash'),rim=get('roomRim');
       const matteTop=get('matteTop'),matteBottom=get('matteBottom'),matteLeft=get('matteLeft'),matteRight=get('matteRight');
@@ -691,6 +699,7 @@
         const kf=buildActKeyframes(viewport,distance,storyDistance,act);
         const opts={timeline,fill:'both',easing:'linear'};
         actAnims=[
+          nightPhoto.animate(kf.unlit,opts),
           exposureEl.animate(kf.exposure,opts),
           spillEl.animate(kf.spill,opts),
           masks.animate(kf.mask,opts)
@@ -705,7 +714,7 @@
         const kf=buildPullbackKeyframes(viewport,distance,storyDistance,maxLift,endScale);
         const opts={timeline,fill:'both',easing:'linear'};
         // Clear any prior inline fallback overrides so ScrollTimeline owns compositor transforms/opacity.
-        for(const el of [sky,frame,scene,exposureEl,spillEl,masks,matteTop,matteBottom,matteLeft,matteRight,rim,wash,story,primary,aside]){
+        for(const el of [sky,frame,scene,nightPhoto,exposureEl,spillEl,masks,matteTop,matteBottom,matteLeft,matteRight,rim,wash,story,primary,aside]){
           el.style.removeProperty('transform');
           el.style.removeProperty('opacity');
         }
@@ -823,16 +832,18 @@
         }
         if(reduced && note.interactive===story.inert && p>=.45)
           for(const el of [frame,rim,wash]) el.animate([{opacity:.25},{opacity:1}],{duration:180,easing:'ease-out'});
-        story.inert=!note.interactive;
+        lastInert=story.inert=!note.interactive;
+        lastPulling=!reduced && p>0;
 
-        stage.classList.toggle('is-pulling',!reduced && p>0);
+        stage.classList.toggle('is-pulling',lastPulling);
         const rx=g.x, ry=g.y+offset, rw=1376*g.scale, rh=768*g.scale;
         frame.style.transform=matrix(g.scale,rx,ry);
         scene.style.opacity=reduced ? Number(p>=.45) : Number(p>0);
+        nightPhoto.style.opacity=g.unlit;
         exposureEl.style.opacity=g.exposure;
         spillEl.style.opacity=g.glow;
         const maskOpacity=(act===2 || act===3) ? progress.mask : 1;
-        if(maskOpacity!==lastMask){lastMask=maskOpacity;masks.style.opacity=maskOpacity;}
+        if(maskOpacity!==lastMask || !masks.style.opacity){lastMask=maskOpacity;masks.style.opacity=maskOpacity;}
 
         if(!reduced && p>0){
           // Four GPU solid-color matte bars frame the room cleanly with zero clip-path repaint.
@@ -865,12 +876,24 @@
         }
       }
       const schedule=()=>{if(!raf) raf=requestAnimationFrame(paint);};
-      function measure(){
+      let toolbarTimer=0;
+      function deferToolbarMeasure(){
+        clearTimeout(toolbarTimer);
+        toolbarTimer=setTimeout(()=>measure(true),180);
+      }
+      function measure(settled=false){
         const bounds=stage.getBoundingClientRect(), probe=travel.getBoundingClientRect();
         const span=Math.round(probe.height);
+        const sameLens=width===bounds.width && distance===span && largeHeight===probe.width;
+        if(!settled && sameLens && window.scrollY>0 && visibleHeight!==bounds.height){
+          deferToolbarMeasure();
+          return;
+        }
+        clearTimeout(toolbarTimer);
+        toolbarTimer=0;
         largeHeight=probe.width;
         // Preserve the lens and travel distance during toolbar-only resizes.
-        if(width!==bounds.width || distance!==span || !window.scrollY) height=bounds.height;
+        if(!sameLens || !window.scrollY) height=bounds.height;
         width=bounds.width;visibleHeight=bounds.height;distance=span;
         storyDistance=storyTravel.getBoundingClientRect().height;
         if(ready){
@@ -904,7 +927,21 @@
         loading=true;
         photo.fetchPriority='low';
         photo.src='assets/room-window.webp';
-        Promise.all([photo.decode(),poster.decode()]).then(()=>{
+        nightPhoto.fetchPriority=darkPhoto.fetchPriority='low';
+        nightPhoto.src=darkPhoto.src='assets/room-window-dark.webp';
+        const darkReady=Promise.all([darkPhoto.decode(),nightPhoto.decode()]).then(()=>true,()=>false);
+        Promise.all([photo.decode(),darkReady,poster.decode()]).then(([,hasDark])=>{
+          if(!hasDark){
+            // Preserve the aperture even if the unlit artwork is unavailable.
+            const flat=document.createElement('canvas');
+            flat.width=photo.naturalWidth;flat.height=photo.naturalHeight;
+            const ctx=flat.getContext('2d');
+            ctx.drawImage(photo,0,0);
+            ctx.globalCompositeOperation='source-in';
+            ctx.fillStyle='#161618';
+            ctx.fillRect(0,0,flat.width,flat.height);
+            nightPhoto.src=darkPhoto.src=flat.toDataURL();
+          }
           bakeTextures();
           still.style.backgroundImage='url(assets/cloud-sea-poster.webp)';
           ready=true;
@@ -913,7 +950,7 @@
         }).catch(()=>{root.classList.remove('pullback');window.scrollTo(0,0);});
       }
       measure();
-      const observer=new ResizeObserver(measure);
+      const observer=new ResizeObserver(()=>measure());
       observer.observe(stage);observer.observe(travel);observer.observe(story);observer.observe(storyTravel);
       if(poster.complete && poster.naturalWidth) load();
       else poster.addEventListener('load',load,{once:true});
@@ -923,6 +960,8 @@
       },{passive:true});
       window.addEventListener('scroll',()=>{
         load();
+        if(!window.scrollY && (toolbarTimer || height!==visibleHeight)) measure(true);
+        else if(toolbarTimer) deferToolbarMeasure();
         pauseVideoForScroll();
         if(timelineActive){syncScrollFlags();}
         else schedule();
@@ -936,7 +975,7 @@
         sync(){
           if(timelineActive){rebuildActTimelines();return;}
           dirty=true;
-          if(ready && distance>0 && window.scrollY>0) schedule();
+          if(ready && distance>0) schedule();
         },
         open(){
           if(retreat){retreat=null;return;}

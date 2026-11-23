@@ -50,15 +50,19 @@ test('room lighting follows the active sky tint until the act mask fades',()=>{
   const viewport={width:1440,height:900};
   const at=(p,act)=>compute(p,viewport,{act});
   const sunrise=at(.10,1),halftone=at(.10,2),night=at(.10,3);
-  near(halftone.exposure,sunrise.exposure+.08*sunrise.mask);
-  near(halftone.glow,sunrise.glow*(1-.25*sunrise.mask));
-  near(night.exposure,sunrise.exposure+.22*sunrise.mask);
-  near(night.glow,sunrise.glow*(1-.85*sunrise.mask));
+  near(halftone.exposure,sunrise.exposure+.06*sunrise.mask);
+  near(halftone.glow,sunrise.glow*(1-.30*sunrise.mask));
+  near(night.exposure,sunrise.exposure+.16*sunrise.mask);
+  near(night.glow,sunrise.glow*(1-.92*sunrise.mask));
   assert.ok(night.exposure>halftone.exposure && halftone.exposure>sunrise.exposure);
   assert.ok(night.glow<sunrise.glow/2 && night.glow<halftone.glow);
   assert.deepEqual(at(.10,4),sunrise);
   assert.deepEqual(compute(.10,viewport),sunrise);
-  near(at(0,3).exposure,.86);
+  near(at(0,3).exposure,.80);
+  for(const [act,strength] of [[1,0],[2,.24],[3,.88],[4,0]]){
+    for(const p of [0,.10,.20,.30,.35,1]) near(at(p,act).unlit,strength*at(p,act).mask);
+  }
+  assert.ok(night.unlit>.65);
   for(const p of [.30,1]){
     for(const act of [2,3,4]) assert.deepEqual(at(p,act),at(p,1));
   }
@@ -136,8 +140,13 @@ test('ScrollTimeline keyframes preserve endpoints, strict offsets, and act light
   const act1=buildActKeyframes(viewport,1260,720,1);
   const act3=buildActKeyframes(viewport,1260,720,3);
   near(act1.exposure[0].opacity,.64);
-  near(act3.exposure[0].opacity,.86);
-  near(act3.spill[0].opacity,.50*.15);
+  for(const act of [1,2,3,4]){
+    const {unlit}=buildActKeyframes(viewport,1260,720,act);
+    for(const {offset,opacity} of unlit) near(opacity,compute(offset*1980/1260,viewport,{act}).unlit);
+    near(unlit.at(-1).opacity,0);
+  }
+  near(act3.exposure[0].opacity,.80);
+  near(act3.spill[0].opacity,.50*.08);
   near(act3.mask[0].opacity,1);
   near(act3.mask.at(-1).opacity,0);
   near(act1.exposure.at(-1).opacity,0);
