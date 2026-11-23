@@ -57,3 +57,17 @@ Run the API tests after installing its dependencies:
 npm ci --prefix frames-api
 node --test tests/frames-api.test.mjs
 ```
+
+## Room pull-back
+
+Native scrolling over 1.4 times the small viewport height (140svh) moves the camera from the original cover crop to a centered room on ink. The room finishes at 50vw, or 86vw on phones in portrait, capped at its source width and 76% of the stage height. A smoothstep in log scale controls the dolly. A separate transform keeps the distant sky behind the narrowing cutout, with a small bleed under the reveal. The existing landscape and media elements retain ownership of the Explore card and zoom.
+
+The room loads after the poster or on first scroll intent. The halftone and night acts dim the room's gold spill and deepen its cool exposure veil as their sky masks fade over the first 30% of travel. Both overlays share the room alpha, leaving the window transparent and the final artwork at its native tone. The existing loop blackout covers both layers. Reduced motion dissolves to the stationary room. Explore returns to the top before opening and locks the scroll position until closed. Escape cancels the return to the top or closes the open menu.
+
+The final third of the pull-back reveals a 2px photographic cut, a fine top-lit rim and a faint warm wash on the wall. Another 80svh of scroll lifts the room and its live sky together to reveal a two-sentence editorial note. Reduced motion switches between settled compositions with a short fade. The 404 page shares the darkroom wall, with a charcoal pool behind the Macintosh.
+
+Run the geometry, coverage and lighting tests alongside the menu suite:
+
+```sh
+node --test tests/room-pullback.test.cjs tests/menu-motion.test.cjs
+```

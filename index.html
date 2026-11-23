@@ -43,6 +43,62 @@
     .stage[data-act="2"] .mask-halftone,
     .stage[data-act="3"] .mask-halftone { opacity:1; }
     .stage[data-act="3"] .mask-night { opacity:1; }
+    html.pullback { overflow-y:auto; }
+    /* Reveal the native desktop scrollbar at the right edge. At rest the
+       landing image retains its original full-bleed viewport and crop. */
+    @media (pointer:fine) {
+      html.pullback:not(.scroll-edge) { scrollbar-width:none; }
+      html.pullback:not(.scroll-edge)::-webkit-scrollbar { display:none; }
+    }
+    .pullback .menu-toggle { position:absolute; }
+    .pullback body { height:calc(100dvh + 140svh + 80svh); }
+    .pullback .stage { position:fixed; inset:0 auto auto 0; }
+    html.menu-locked,html.menu-locked body { overflow:hidden; overscroll-behavior:none; }
+    .room-matte { position:absolute; inset:0; opacity:0; background:var(--ink); }
+    .sky-window,.sky-camera,.act-masks,.room-scene { position:absolute; inset:0; }
+    .sky-camera,.room-frame { transform-origin:0 0; }
+    .act-masks { pointer-events:none; }
+    .room-scene { pointer-events:none; opacity:0; }
+    .stage.is-pulling .sky-camera,.stage.is-pulling .room-frame { will-change:transform; }
+    .stage:not(.is-pulling) .room-scene { visibility:hidden; }
+    .room-frame { position:absolute; width:1376px; height:768px; }
+    .room-frame.has-finish::before,.room-frame.has-finish::after { content:""; position:absolute; pointer-events:none; opacity:var(--finish,0); }
+    /* Mask out the print itself so the wall wash never tints the open window. */
+    .room-frame::before { inset:-30%; padding:230.4px 412.8px;
+      background:radial-gradient(ellipse 49% 48% at 50% 56%,rgb(244 200 140 / .048),transparent);
+      -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0); -webkit-mask-composite:xor;
+      mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0); mask-composite:exclude; }
+    .room-frame::after { inset:0; border-radius:var(--cut); box-shadow:inset 0 var(--rim) rgb(255 255 255 / .056),inset 0 0 0 var(--rim) rgb(255 255 255 / .025); }
+    .room-frame img,.room-light { border-radius:var(--cut); }
+    .story { display:none; position:absolute; z-index:3; pointer-events:none; color:#f2f2f0;
+      font:400 clamp(20px,2.15vw,30px)/1.48 Georgia,'Times New Roman',serif; letter-spacing:-.032em; }
+    .pullback .story { display:block; }
+    .story:not(.is-revealing) { visibility:hidden; }
+    .story:not([inert]) { pointer-events:auto; }
+    .story p { margin:0; opacity:0; }
+    .story .aside { margin-top:.45em; color:rgba(242,242,240,.44); }
+    .aside em { font-style:italic; color:rgba(242,242,240,.56); }
+    .aside span { transition:opacity 280ms ease; }
+    .story:has(.story-link:hover,.story-link:focus-visible) .aside span { opacity:.58; }
+    .story-link { color:#f2f2f0; text-decoration:underline 1px rgba(242,242,240,.28); text-underline-offset:.22em;
+      transition:color 280ms ease,text-decoration-color 280ms ease; }
+    .story-link:hover,.story-link:focus-visible { color:var(--accent); text-decoration-color:var(--accent); }
+    @media (max-width:700px) and (orientation:portrait) { .story { font-size:clamp(19px,5.2vw,24px); } }
+    .story-travel { height:80svh; padding-top:max(44px,calc(env(safe-area-inset-top) + 20px)); padding-bottom:max(28px,calc(env(safe-area-inset-bottom) + 12px)); }
+    .room-frame img,.room-light { position:absolute; inset:0; width:100%; height:100%; }
+    .room-light { -webkit-mask-size:100% 100%; mask-size:100% 100%; background:transparent; }
+    .exposure,.spill { position:absolute; inset:0; }
+    .exposure { background:#060e1b; }
+    .spill { background:radial-gradient(ellipse 25% 37% at 52% 48%,rgb(244 200 140 / .52),transparent 100%); }
+    .room-still { display:none; position:absolute; left:490px; top:185px; width:392px; height:370px; background-size:100% 100%; }
+    .travel { display:none; position:fixed; top:0; right:100%; width:100lvh; height:140svh; visibility:hidden; pointer-events:none; }
+    .pullback .travel { display:block; }
+    @media (prefers-reduced-motion:reduce) {
+      .pullback .story p { transition:opacity 180ms ease!important; }
+      .room-still { display:block; }
+      .stage:not(.is-pulling) .room-scene { visibility:visible; }
+      .pullback .room-scene { background:var(--ink); transition:opacity 180ms ease!important; }
+    }
     .loop-mask { position:absolute; inset:0; z-index:4; pointer-events:none; background:var(--ink); opacity:0; transition:opacity 1.2s cubic-bezier(.4,0,.2,1); will-change:opacity; }
     .loop-mask.is-black { opacity:1; transition:opacity 1.05s cubic-bezier(.4,0,.6,1); }
     .stage:not(.is-loaded) .landscape-media { opacity:0; }
@@ -121,16 +177,34 @@
 <body>
   <main class="stage" id="stage" data-act="1">
     <div class="landscape" id="landscape" aria-hidden="true">
-      <div class="landscape-media" id="landscapeMedia">
-        <img src="assets/cloud-sea-poster.webp" alt="" />
-        <video class="landscape-video" id="landscapeVideo" autoplay muted playsinline preload="auto" poster="assets/cloud-sea-poster.webp">
-          <source src="assets/cloud-sea.mp4" type="video/mp4" />
-        </video>
+      <div class="room-matte" id="roomMatte"></div>
+      <div class="sky-window" id="skyWindow">
+        <div class="sky-camera" id="skyCamera">
+          <div class="landscape-media" id="landscapeMedia">
+            <img src="assets/cloud-sea-poster.webp" alt="" />
+            <video class="landscape-video" id="landscapeVideo" autoplay muted playsinline preload="auto" poster="assets/cloud-sea-poster.webp">
+              <source src="assets/cloud-sea.mp4" type="video/mp4" />
+            </video>
+          </div>
+        </div>
+        <div class="act-masks" id="actMasks">
+          <div class="mask-halftone"></div>
+          <div class="mask-night"></div>
+        </div>
       </div>
-      <div class="mask-halftone"></div>
-      <div class="mask-night"></div>
+      <div class="room-scene" id="roomScene">
+        <div class="room-frame" id="roomFrame">
+          <div class="room-still" id="roomStill"></div>
+          <img id="roomPhoto" alt="" />
+          <div class="room-light" id="roomLight"><div class="exposure"></div><div class="spill"></div></div>
+        </div>
+      </div>
       <div class="loop-mask" id="loopMask"></div>
     </div>
+    <section class="story" id="story" aria-label="Note" inert>
+      <p>I’ve been building two small sites, <a class="story-link" href="https://ce.zyulux.com/" target="_blank" rel="noopener">Context English</a> and <a class="story-link" href="https://cj.zyulux.com/" target="_blank" rel="noopener">CanJournal</a>.</p>
+      <p class="aside"><span>You probably don’t need to open them — I haven’t treated either as a <em>real product</em> yet.</span></p>
+    </section>
     <button class="menu-toggle" id="menuToggle" type="button" aria-expanded="false" aria-controls="navigation" aria-label="Explore">
       <span class="label">Explore</span><span class="mark" aria-hidden="true"></span>
     </button>
@@ -145,6 +219,7 @@
       </div>
     </nav>
   </main>
+  <div class="travel" id="travel" aria-hidden="true"><div class="story-travel"></div></div>
   <script>
     const stage=document.getElementById('stage');
     const toggle=document.getElementById('menuToggle');
@@ -333,6 +408,7 @@
     function setAct(nextAct){
       act=nextAct;
       stage.setAttribute?.('data-act',String(nextAct));
+      pullback?.sync();
     }
     function finishResetAndBrighten(){
       if(!video || !loopMask) return;
@@ -414,16 +490,233 @@
     reducedMotion.addEventListener('change',()=>{
       motion?.destroy();motion=null;prepareMotion();syncVideo();
     });
+    // BEGIN pull-back geometry (source pixels -> stage CSS pixels).
+    function computePullback(progress, viewport, opts = {}) {
+      const clamp=(x,lo,hi)=>Math.max(lo,Math.min(hi,x));
+      const smooth=x=>x*x*(3-2*x);
+      const p=clamp(progress,0,1), t=smooth(p);
+      const {width:w,height:h}=viewport;
+      const {act=1}=opts;
+      const iw=1376, ih=768, left=494.5, top=189.5, aw=382.5, ah=360.3;
+      const start=Math.max((w+8)/aw,((viewport.largeHeight ?? h)+8)/ah);
+      const end=Math.min(w*(w<=700 && h>w ? .86 : .5)/iw,h*.76/ih,1);
+      const scale=start*Math.pow(end/start,t);
+      const cx=w/2+(left+aw/2-iw/2)*scale*t;
+      const cy=h/2+(top+ah/2-ih/2)*scale*t;
+      const aperture={x:cx-aw*scale/2,y:cy-ah*scale/2,w:aw*scale,h:ah*scale};
+      const x=aperture.x-left*scale,y=aperture.y-top*scale;
+
+      // Only the intersection with the screen needs pixels. At the start the
+      // physical opening extends beyond the screen, especially on a phone.
+      const visible=viewport.visibleHeight ?? h;
+      const offset=(visible-h)/2;
+      const l=Math.max(0,aperture.x-2), r=Math.min(w,aperture.x+aperture.w+2);
+      const u=Math.max(-offset,aperture.y-2), b=Math.min(h+offset,aperture.y+aperture.h+2);
+      // Meet the actual fullscreen crop at zero even if the browser toolbar
+      // has changed since the gesture began. The retreat then uses a fixed lens.
+      const lensHeight=visible+(h-visible)*smooth(Math.min(1,p/.12));
+      // The 2560 × 1440 poster uses virtual 2000 × 1125 coordinates here.
+      const cover=Math.max(w/2000,lensHeight/1125);
+      const finalCover=Math.max((aw*end+4)/2000,(ah*end+4)/1125)*1.09;
+      const skyScale=Math.max(cover*Math.pow(finalCover/cover,t**1.4),(r-l)/2000,(b-u)/1125);
+      const sw=2000*skyScale, sh=1125*skyScale;
+      const homeY=viewport.positionY ?? (w<=700 ? .5 : .52);
+      const skyX=clamp((w-sw)/2*(1-t)+(cx-.18*aperture.w-.365*sw)*t,r-sw,l);
+      const skyY=clamp(((lensHeight-sh)*homeY+(h-lensHeight)/2)*(1-t)+(cy-.10*aperture.h-.30*sh)*t,b-sh,u);
+      const mask=1-smooth(Math.min(1,p/.30));
+      const night=act===3 ? mask : 0;
+      const halftone=act===2 ? mask : 0;
+      const baseExposure=.64*(1-smooth(Math.min(1,p/.90)));
+      const baseGlow=.50*(1-smooth(Math.min(1,p/.82)));
+      return {scale,x,y,aperture,skyScale,skyX,skyY,mask,plateFinish:smooth(clamp((p-.68)/.32,0,1)),
+        exposure:Math.min(.86,baseExposure+.22*night+.08*halftone),
+        glow:baseGlow*(1-.85*night-.25*halftone)};
+    }
+    function storyLayout(height, roomH, storyH, topPadding, bottomPadding){
+      const gap=Math.max(28,Math.min(48,height*.045));
+      const total=roomH+gap+storyH;
+      const top=Math.min(Math.max(topPadding,height*.46-total/2),height-bottomPadding-total);
+      return {gap,maxLift:Math.max(0,(height-roomH)/2-top)};
+    }
+    function computeStory(q,{maxLift,reduced=false}){
+      const ramp=(start,end)=>{
+        const t=Math.max(0,Math.min(1,(q-start)/(end-start)));
+        return t*t*(3-2*t);
+      };
+      const step=Number(q>=.45);
+      const first=reduced ? step : ramp(.18,.62), aside=reduced ? step : ramp(.46,.92);
+      return {lift:maxLift*(reduced ? step : ramp(0,1)),line1Opacity:first,line2Opacity:aside,
+        line1Y:reduced ? 0 : 16*(1-first),line2Y:reduced ? 0 : 14*(1-aside),
+        interactive:q>=(reduced ? .45 : .35)};
+    }
+    // END pull-back geometry
+
+    function setupPullback(){
+      const get=id=>document.getElementById(id);
+      const frame=get('roomFrame'),photo=get('roomPhoto');
+      if(!frame || !window.ResizeObserver || !photo.decode || !window.CSS?.supports('height:140svh') ||
+          !(CSS.supports('mask-image','url("")') || CSS.supports('-webkit-mask-image','url("")')) ||
+          !CSS.supports('clip-path','inset(0px round 8px)') || !image.animate) return;
+      const root=document.documentElement,travel=get('travel'),scene=get('roomScene');
+      const sky=get('skyCamera'),cut=get('skyWindow'),masks=get('actMasks');
+      const light=get('roomLight'),still=get('roomStill'),matte=get('roomMatte');
+      let ready=false,loading=false,raf=0,retreat=null;
+      const story=get('story'),storyTravel=travel.firstElementChild;
+      const [primary,aside]=story.children;
+      let width,height,visibleHeight,largeHeight,distance,storyDistance,maxLift=0;
+      const clearScrollEdge=()=>root.classList.remove('scroll-edge');
+      window.addEventListener('pointermove',event=>{
+        if(event.pointerType==='mouse' && !event.buttons)
+          root.classList.toggle('scroll-edge',event.clientX>=width-24 && event.clientY>64 && !menuOpen);
+      },{passive:true});
+      document.addEventListener('pointerleave',clearScrollEdge);
+      window.addEventListener('blur',clearScrollEdge);
+      const prevRestoration=history.scrollRestoration;
+      history.scrollRestoration='manual';
+      window.addEventListener('pagehide',()=>{history.scrollRestoration=prevRestoration;});
+      window.addEventListener('pageshow',event=>{
+        history.scrollRestoration='manual';
+        if(!event.persisted) window.scrollTo(0,0);
+      });
+      root.classList.add('pullback');
+      window.scrollTo(0,0);
+      const matrix=(s,x,y)=>`matrix(${s},0,0,${s},${x},${y})`;
+      function openMenu(){
+        clearScrollEdge();
+        root.classList.add('menu-locked');
+        setMenu(true);
+      }
+      function paint(now){
+        raf=0;
+        let scroll=window.scrollY;
+        if(retreat){
+          const t=reducedMotion.matches ? 1 : Math.max(0,Math.min(1,(now-retreat.start)/retreat.duration));
+          scroll=Math.round(retreat.from*(1-t*t*(3-2*t)));
+          window.scrollTo(0,scroll);
+        }
+        const p=ready && distance>0 ? (scroll>=distance-1 ? 1 : Math.min(1,Math.max(0,scroll/distance))) : 0;
+        const reduced=reducedMotion.matches;
+        const viewport={width,height,visibleHeight,largeHeight,positionY:motion && width>700 ? .52 : .5};
+        const progress=computePullback(p,viewport,{act});
+        const g=reduced ? computePullback(1,viewport) : progress;
+        const q=ready && storyDistance>0 ? (scroll>=distance+storyDistance-1 ? 1 : Math.max(0,Math.min(1,(scroll-distance)/storyDistance))) : 0;
+        const note=computeStory(q,{maxLift,reduced});
+        const offset=(visibleHeight-height)/2-note.lift;
+        story.classList.toggle('is-revealing',q>0);
+        story.style.transform=`translateY(${-note.lift}px)`;
+        primary.style.opacity=note.line1Opacity;
+        aside.style.opacity=note.line2Opacity;
+        primary.style.transform=`translateY(${note.line1Y}px)`;
+        aside.style.transform=`translateY(${note.line2Y}px)`;
+        if(reduced && note.interactive===story.inert && p>=.45)
+          frame.animate([{opacity:.25},{opacity:1}],{duration:180,easing:'ease-out'});
+        story.inert=!note.interactive;
+        frame.classList.toggle('has-finish',g.plateFinish>0);
+        frame.style.setProperty('--finish',g.plateFinish);
+        frame.style.setProperty('--cut',`${2*g.plateFinish/g.scale}px`);
+        frame.style.setProperty('--rim',`${1/g.scale}px`);
+        stage.classList.toggle('is-pulling',!reduced && p>0);
+        frame.style.transform=matrix(g.scale,g.x,g.y+offset);
+        matte.style.opacity=Number(!reduced && p>0);
+        scene.style.opacity=reduced ? Number(p>=.45) : Number(p>0);
+        light.firstElementChild.style.opacity=g.exposure;
+        light.lastElementChild.style.opacity=g.glow;
+        masks.style.opacity=progress.mask;
+        if(!p || reduced){
+          sky.style.transform='none';cut.style.clipPath='none';
+        } else {
+          const {x,y,w,h}=g.aperture;
+          // Two pixels of sky under the opaque reveal absorb edge rounding.
+          cut.style.clipPath=`inset(${y+offset-2}px ${width-x-w-2}px ${visibleHeight-y-offset-h-2}px ${x-2}px)`;
+          const base=Math.max(width/2000,visibleHeight/1125), ratio=g.skyScale/base;
+          const py=motion && width>700 ? .52 : .5;
+          sky.style.transform=matrix(ratio,g.skyX-ratio*(width-2000*base)/2,
+            g.skyY+offset-ratio*py*(visibleHeight-1125*base));
+        }
+        if(retreat){
+          if(scroll>0) schedule();
+          else {retreat=null;openMenu();}
+        }
+      }
+      const schedule=()=>{if(!raf) raf=requestAnimationFrame(paint);};
+      function measure(){
+        const bounds=stage.getBoundingClientRect(), probe=travel.getBoundingClientRect();
+        const span=Math.round(probe.height);
+        largeHeight=probe.width;
+        // Preserve the lens and travel distance during toolbar-only resizes.
+        if(width!==bounds.width || distance!==span || !window.scrollY) height=bounds.height;
+        width=bounds.width;visibleHeight=bounds.height;distance=span;
+        storyDistance=storyTravel.getBoundingClientRect().height;
+        if(ready){
+          // Reduced motion dissolves to one complete, stationary composition.
+          const end=computePullback(1,{width,height});
+          const roomH=768*end.scale;
+          story.style.left=end.x+'px';
+          story.style.width=1376*end.scale+'px';
+          const padding=getComputedStyle(storyTravel);
+          const layout=storyLayout(visibleHeight,roomH,story.getBoundingClientRect().height,
+            parseFloat(padding.paddingTop),parseFloat(padding.paddingBottom));
+          maxLift=layout.maxLift;
+          story.style.top=((visibleHeight+roomH)/2+layout.gap)+'px';
+          const frac=end.skyScale/end.scale;
+          still.style.backgroundSize=`${2000*frac}px ${1125*frac}px`;
+          still.style.backgroundPosition=`${(end.skyX-end.x)/end.scale-490}px ${(end.skyY-end.y)/end.scale-185}px`;
+        }
+        if(distance) schedule();
+      }
+      function load(){
+        if(loading) return;
+        loading=true;
+        photo.src='assets/room-window.webp';
+        Promise.all([photo.decode(),poster.decode()]).then(()=>{
+          const maskImage=`url("${photo.src}")`;
+          light.style.maskImage=maskImage;
+          light.style.webkitMaskImage=maskImage;
+          still.style.backgroundImage='url(assets/cloud-sea-poster.webp)';
+          ready=true;measure();
+        }).catch(()=>{root.classList.remove('pullback');window.scrollTo(0,0);});
+      }
+      measure();
+      const observer=new ResizeObserver(measure);
+      observer.observe(stage);observer.observe(travel);observer.observe(story);observer.observe(storyTravel);
+      if(poster.complete && poster.naturalWidth) load();
+      else poster.addEventListener('load',load,{once:true});
+      for(const event of ['wheel','touchstart']) window.addEventListener(event,load,{once:true,passive:true});
+      window.addEventListener('scroll',()=>{load();schedule();},{passive:true});
+      reducedMotion.addEventListener('change',schedule);
+      return {
+        sync(){if(ready && distance>0 && window.scrollY>0) schedule();},
+        open(){
+          if(retreat) return;
+          const from=window.scrollY;
+          if(from<=0){
+            if(raf){cancelAnimationFrame(raf);paint(performance.now());}
+            openMenu();
+            return;
+          }
+          retreat={from,start:performance.now(),duration:480+140*Math.max(0,Math.min(1,(from-distance)/storyDistance))};
+          schedule();
+        },
+        cancelRetreat(){retreat=null;},
+        unlock(){root.classList.remove('menu-locked');}
+      };
+    }
+    const pullback=setupPullback();
     function setMenu(open){
       if(menuOpen===open) return;
+      if(!open) pullback?.unlock();
       lastToggle=performance.now();
       menuOpen=open; stage.classList.toggle('is-open',open); toggle.setAttribute('aria-expanded',String(open)); toggle.setAttribute('aria-label',open?'Close menu':'Explore'); nav.inert=!open;
       motion?.setOpen(open);
       if(!motion) prepareMotion();
     }
-    toggle.addEventListener('click',()=>setMenu(!menuOpen));
+    toggle.addEventListener('click',()=>!menuOpen && pullback ? pullback.open() : setMenu(!menuOpen));
     landscape.addEventListener('click',()=>{ if(menuOpen) setMenu(false); });
-    document.addEventListener('keydown',event=>{if(event.key==='Escape'&&menuOpen){setMenu(false);toggle.focus();}});
+    document.addEventListener('keydown',event=>{
+      if(event.key!=='Escape') return;
+      if(menuOpen){setMenu(false);toggle.focus();}
+      else pullback?.cancelRetreat();
+    });
   </script>
 </body>
 </html>
