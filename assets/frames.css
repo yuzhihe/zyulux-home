@@ -121,6 +121,18 @@ html.theme-switching *::after {
   pointer-events: none;
   user-select: none;
   -webkit-user-select: none;
+  transition: opacity 0.22s ease;
+}
+
+@media (max-width: 699px) {
+  html.gallery-open .lamp-pull {
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  html.gallery-open .lamp-handle {
+    pointer-events: none;
+  }
 }
 
 .lamp-svg {
@@ -529,13 +541,16 @@ html[data-theme="light"] .safelight {
 }
 
 .photo-stack-gallery__gallery__stage {
-  --gallery-card-width: clamp(104px, 31vw, 154px);
+  --gallery-stage-top: max(20px, calc(env(safe-area-inset-top) + 12px));
+  --gallery-stage-bottom: calc(max(24px, env(safe-area-inset-bottom)) + var(--menu-bar-height) + 20px);
+  --gallery-avail-h: calc(100dvh - var(--gallery-stage-top) - var(--gallery-stage-bottom));
+  --gallery-card-width: clamp(86px, min(33vw, calc(var(--gallery-avail-h) * 0.228)), 148px);
   position: absolute;
-  top: max(24px, env(safe-area-inset-top));
-  right: 20px;
-  bottom: calc(32px + var(--menu-bar-height) + 28px);
-  left: 20px;
-  max-width: 520px;
+  top: var(--gallery-stage-top);
+  right: max(18px, env(safe-area-inset-right));
+  bottom: var(--gallery-stage-bottom);
+  left: max(18px, env(safe-area-inset-left));
+  max-width: 440px;
   margin-inline: auto;
 }
 
@@ -608,12 +623,12 @@ html[data-theme="light"] .safelight {
   -webkit-user-select: none;
 }
 
-.photo-stack-gallery__gallery__slot:nth-child(1) { top: 1%; left: 4%; }
-.photo-stack-gallery__gallery__slot:nth-child(2) { top: 6%; right: 3%; }
-.photo-stack-gallery__gallery__slot:nth-child(3) { top: 35%; left: 1%; }
-.photo-stack-gallery__gallery__slot:nth-child(4) { top: 40%; right: 4%; }
-.photo-stack-gallery__gallery__slot:nth-child(5) { bottom: 1%; left: 4%; }
-.photo-stack-gallery__gallery__slot:nth-child(6) { right: 3%; bottom: 0%; }
+.photo-stack-gallery__gallery__slot:nth-child(1) { top: 0%; left: 5%; }
+.photo-stack-gallery__gallery__slot:nth-child(2) { top: 3%; right: 5%; }
+.photo-stack-gallery__gallery__slot:nth-child(3) { top: calc(50% - var(--gallery-card-width) * 2 / 3 - 4px); left: 2%; }
+.photo-stack-gallery__gallery__slot:nth-child(4) { top: calc(50% - var(--gallery-card-width) * 2 / 3 + 6px); right: 3%; }
+.photo-stack-gallery__gallery__slot:nth-child(5) { bottom: 2%; left: 5%; }
+.photo-stack-gallery__gallery__slot:nth-child(6) { right: 4%; bottom: 0%; }
 
 .photo-stack-gallery__gallery__slot:focus-visible {
   outline: 2px solid color-mix(in srgb, var(--foreground) 56%, transparent);
@@ -701,6 +716,58 @@ html[data-theme="light"] .safelight {
   font-size: 0.875rem;
   font-weight: 400;
   line-height: 1.45;
+}
+
+@media (max-width: 699px) {
+  .frames-page {
+    padding:
+      max(116px, calc(env(safe-area-inset-top) + 96px))
+      max(24px, env(safe-area-inset-right))
+      max(40px, env(safe-area-inset-bottom))
+      max(24px, env(safe-area-inset-left));
+    overflow-y: auto;
+  }
+
+  .avatar-badge {
+    margin-bottom: 24px;
+  }
+
+  .intro-line {
+    font-size: clamp(22px, 6.2vw, 28px);
+    line-height: 1.38;
+  }
+
+  .photo-stack-gallery__trigger {
+    text-underline-offset: 0.2em;
+    text-decoration-thickness: 1.25px;
+  }
+
+  .photo-stack-gallery__gallery__card {
+    border-radius: 22px;
+  }
+
+  .photo-stack-gallery__gallery__slot:focus-visible {
+    border-radius: 22px;
+  }
+
+  .photo-stack-gallery__detail__content {
+    --photo-stack-gallery__detail-frame-width: min(82vw, calc((100dvh - 224px) * 0.72), 420px);
+    inset:
+      max(20px, calc(env(safe-area-inset-top) + 12px))
+      max(20px, env(safe-area-inset-right))
+      calc(max(24px, env(safe-area-inset-bottom)) + var(--menu-bar-height) + 20px)
+      max(20px, env(safe-area-inset-left));
+    gap: 18px;
+  }
+
+  .photo-stack-gallery__detail__media {
+    border-radius: 30px;
+  }
+
+  .photo-stack-gallery__detail__meta {
+    width: min(100%, 360px);
+    padding-inline: 12px;
+  }
 }
 
 @media (min-width: 700px) {
@@ -1207,6 +1274,36 @@ html[data-theme="light"] dialog.studio::backdrop {
 .studio-secondary:disabled {
   opacity: 0.45;
   cursor: default;
+}
+
+@media (max-width: 699px) {
+  dialog.studio {
+    width: calc(100% - 28px);
+    max-height: calc(100dvh - 32px);
+    padding: 24px 20px;
+  }
+
+  .studio-header {
+    flex-wrap: wrap;
+    row-gap: 10px;
+    padding-bottom: 14px;
+    margin-bottom: 18px;
+  }
+
+  .studio-nav {
+    gap: 16px;
+  }
+
+  .studio-tabs,
+  .studio-header__actions {
+    gap: 14px;
+  }
+
+  .studio input[type="text"],
+  .studio input[type="password"],
+  .studio textarea.studio-textarea--compact {
+    font-size: 16px;
+  }
 }
 
 @media (max-width: 520px) {
