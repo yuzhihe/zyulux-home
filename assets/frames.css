@@ -88,22 +88,6 @@ button, a, input, textarea {
   mix-blend-mode: normal;
 }
 
-.lamp-pull {
-  view-transition-name: lamp-cord;
-}
-
-::view-transition-group(lamp-cord) {
-  animation: none;
-}
-
-::view-transition-old(lamp-cord) {
-  display: none;
-}
-
-::view-transition-new(lamp-cord) {
-  animation: none;
-}
-
 html.theme-switching *,
 html.theme-switching *::before,
 html.theme-switching *::after {
@@ -209,11 +193,18 @@ html.theme-switching *::after {
   inset: 0;
   z-index: 97;
   pointer-events: none;
+  visibility: hidden;
+  contain: strict;
   opacity: 0;
+  will-change: opacity;
   background:
     radial-gradient(95% 80% at 8% 10%, rgba(232, 94, 61, 0.20) 0%, rgba(232, 94, 61, 0.06) 36%, transparent 68%),
     radial-gradient(110% 90% at 88% 86%, rgba(29, 52, 79, 0.38) 0%, rgba(20, 37, 58, 0.16) 46%, transparent 78%),
     radial-gradient(ellipse at 50% 50%, transparent 52%, rgba(25, 44, 68, 0.24) 82%, rgba(232, 94, 61, 0.15) 100%);
+}
+
+.safelight.is-active {
+  visibility: visible;
 }
 
 html[data-theme="light"] .safelight {
@@ -378,11 +369,10 @@ html[data-theme="light"] .safelight {
   transform-origin: center bottom;
   opacity: 0;
   transform: scale(0.96);
-  filter: blur(4px);
+  will-change: transform, opacity;
   transition:
-    opacity 0.22s cubic-bezier(0.25, 0.46, 0.45, 0.94),
-    transform 0.22s cubic-bezier(0.25, 0.46, 0.45, 0.94),
-    filter 0.22s cubic-bezier(0.25, 0.46, 0.45, 0.94);
+    opacity 0.2s cubic-bezier(0.25, 0.46, 0.45, 0.94),
+    transform 0.2s cubic-bezier(0.25, 0.46, 0.45, 0.94);
 }
 
 .photo-stack-gallery__stack-position.no-transition {
@@ -392,7 +382,6 @@ html[data-theme="light"] .safelight {
 .photo-stack-gallery__stack-position.is-visible {
   opacity: 1;
   transform: scale(1);
-  filter: blur(0px);
 }
 
 .photo-stack-gallery__stack-position[data-returning="true"] {
@@ -567,16 +556,18 @@ html[data-theme="light"] .safelight {
   background: transparent;
   cursor: pointer;
   transform-origin: 50% 50%;
-  transition: opacity 0.18s ease-out, filter 0.18s ease-out, transform 0.16s ease-out;
+  will-change: transform, opacity;
+  backface-visibility: hidden;
+  transition: opacity 0.2s ease-out;
 }
 
-.photo-stack-gallery__gallery__slot:active:not(:disabled) {
-  transform: scale(0.98);
+.photo-stack-gallery__gallery__slot:active:not(:disabled) .photo-stack-gallery__gallery__card {
+  transform: rotate(var(--card-rotation, 0deg)) scale(0.98);
 }
 
 .photo-stack-gallery__gallery__slot[data-dimmed="true"] {
   opacity: 0.16;
-  filter: blur(8px);
+  filter: blur(6px);
   pointer-events: none;
 }
 
@@ -600,8 +591,8 @@ html[data-theme="light"] .safelight {
 
 .photo-stack-gallery__gallery__card {
   transform: rotate(var(--card-rotation, 0deg));
-  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
-  will-change: transform;
+  backface-visibility: hidden;
+  transition: transform 0.26s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .photo-stack-gallery__gallery__card::after,
@@ -672,6 +663,8 @@ html[data-theme="light"] .safelight {
   border-radius: var(--radius-5xl);
   pointer-events: auto;
   transform-origin: 50% 50%;
+  will-change: transform;
+  backface-visibility: hidden;
 }
 
 .photo-stack-gallery__detail__preview-image,
