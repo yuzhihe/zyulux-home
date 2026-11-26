@@ -95,6 +95,7 @@
     <div class="photo-stack-gallery__gallery__surface" id="gallery-surface"></div>
     <div class="photo-stack-gallery__gallery" id="gallery-container">
       <div class="photo-stack-gallery__gallery__stage" id="gallery-stage"></div>
+      <p class="photo-stack-gallery__empty" id="gallery-empty" hidden>No photographs published yet.</p>
     </div>
     <div class="photo-stack-gallery__detail" id="gallery-detail" hidden>
       <div class="photo-stack-gallery__detail__content" id="detail-content">
@@ -224,11 +225,12 @@
             </div>
           </form>
 
-          <div class="studio-archive" id="studio-archive" hidden>
+          <div class="studio-archive" id="studio-archive">
             <div class="studio-archive__head">
               <span class="studio-archive__label">Published</span>
-              <span class="studio-archive__count" id="studio-archive-count"></span>
+              <span class="studio-archive__count" id="studio-archive-count">0</span>
             </div>
+            <p class="studio-archive__empty" id="studio-archive-empty">No photographs published yet.</p>
             <ul class="studio-archive__list" id="studio-archive-list"></ul>
           </div>
         </section>

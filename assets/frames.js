@@ -515,76 +515,14 @@ const STACK_WIDTH = 150;
 const STACK_HEIGHT = 142;
 const VIEWPORT_PAD = 16;
 
-const DEFAULT_PHOTOS = [
-  {
-    id: 'mount-temple',
-    title: 'Mount Temple',
-    location: 'Alberta, Canada',
-    previewSrc: './assets/frames/mt-temple-portrait-540.webp',
-    src: './assets/mt-temple-portrait.webp',
-    alt: 'The first light touches a snowy summit above a dark forest.',
-    caption: 'Mount Temple — First alpine light touching the snow-covered east ridge above Bow Valley in Alberta, Canada.',
-    focalPoint: { x: 50, y: 48 }
-  },
-  {
-    id: 'cloud-sea',
-    title: 'Above the Cloud Sea',
-    location: 'Stratosphere Study',
-    previewSrc: './assets/frames/cloud-sea-portrait-540.webp',
-    src: './assets/cloud-sea-portrait.webp',
-    alt: 'A golden horizon glowing over an endless sea of clouds in fine halftone.',
-    caption: 'Above the Cloud Sea — Quiet halftone study of dawn breaking across an unbroken marine layer.',
-    focalPoint: { x: 50, y: 50 }
-  },
-  {
-    id: 'isle-of-skye',
-    title: 'Under the Weather',
-    location: 'Isle of Skye, Scotland',
-    previewSrc: './assets/frames/skye-portrait-540.webp',
-    src: './assets/skye-alt-portrait.jpg',
-    alt: 'Low clouds hang over a green ridge on the Isle of Skye.',
-    caption: 'Under the Weather — Heavy Atlantic rain clouds pressing low against the Trotternish ridge on the Isle of Skye.',
-    focalPoint: { x: 50, y: 52 }
-  },
-  {
-    id: 'quiet-shore',
-    title: 'Quiet Shore',
-    location: 'Halftone Study',
-    previewSrc: './assets/frames/coastal-drift-960.webp',
-    src: './assets/frames/coastal-drift.webp',
-    alt: 'Cumulus clouds drift over a pale turquoise sea and quiet white sand shore in soft halftone.',
-    caption: 'Quiet Shore — Summer cumulus drifting over shallow turquoise water and pale sand rendered in screen grain.',
-    focalPoint: { x: 54, y: 52 }
-  },
-  {
-    id: 'alpine-timberline',
-    title: 'Timberline Shadow',
-    location: 'Canadian Rockies',
-    previewSrc: './assets/frames/mount-temple-640.webp',
-    src: './assets/frames/mount-temple-1280.webp',
-    alt: 'Dense subalpine spruce forest below a cold blue mountain face.',
-    caption: 'Timberline Shadow — Deep cobalt shadows lingering in the subalpine spruce belt while the summit catches morning rose.',
-    focalPoint: { x: 28, y: 72 }
-  },
-  {
-    id: 'highland-moor',
-    title: 'Trotternish Moor',
-    location: 'Scottish Highlands',
-    previewSrc: './assets/frames/skye-960.webp',
-    src: './assets/skye-alt.jpg',
-    alt: 'Weather-worn fence posts standing in deep highland grass below basalt cliffs.',
-    caption: 'Trotternish Moor — Weathered timber posts along the wind-combed moorland at the foot of the Quiraing.',
-    focalPoint: { x: 76, y: 65 }
-  }
-];
-
-let archivePhotos = [...DEFAULT_PHOTOS];
+let archivePhotos = [];
 
 const stackPosition = byId('stack-position');
 const stackButton = byId('stack-button');
 const dialogEl = byId('photo-gallery-dialog');
 const galleryContainer = byId('gallery-container');
 const galleryStage = byId('gallery-stage');
+const galleryEmpty = byId('gallery-empty');
 const detailEl = byId('gallery-detail');
 const detailMedia = byId('detail-media');
 const detailPreviewImg = byId('detail-preview-img');
@@ -660,6 +598,7 @@ function positionStack() {
 
 function renderStackDOM() {
   const preview = getPreviewPhotos();
+  stackButton.dataset.count = String(Math.min(preview.length, 3));
   stackButton.innerHTML = '';
 
   preview.forEach((photo, index) => {
@@ -690,13 +629,23 @@ function renderStackDOM() {
 }
 
 function renderGalleryStageDOM() {
-  const isOverflow = archivePhotos.length > 6;
+  const count = archivePhotos.length;
+  const isOverflow = count > 6;
+  const useGrid = count > 0 && count !== 6;
   if (galleryContainer) {
     if (isOverflow) galleryContainer.dataset.scrollable = 'true';
     else delete galleryContainer.dataset.scrollable;
   }
+  if (useGrid) {
+    galleryStage.dataset.layout = 'grid';
+    galleryStage.dataset.count = String(count);
+  } else {
+    delete galleryStage.dataset.layout;
+    delete galleryStage.dataset.count;
+  }
   if (isOverflow) galleryStage.dataset.overflow = 'true';
   else delete galleryStage.dataset.overflow;
+  if (galleryEmpty) galleryEmpty.hidden = count > 0;
 
   galleryStage.innerHTML = '';
 
@@ -737,7 +686,7 @@ function renderGalleryStageDOM() {
 }
 
 function showPreviewStack(pinned = false) {
-  if (state.view === 'gallery' || state.view === 'detail') return;
+  if (state.view === 'gallery' || state.view === 'detail' || !archivePhotos.length) return;
   clearHoverTimer();
   clearTimeout(stackHideTimer);
   positionStack();
@@ -1240,7 +1189,7 @@ function bindTriggerEvents(btn) {
     clearHoverTimer();
     const isTouchLike = lastPointerType === 'touch' || lastPointerType === 'pen' || !fineHoverQuery.matches;
     lastPointerType = '';
-    if (isTouchLike) {
+    if (isTouchLike || !archivePhotos.length) {
       openScatteredGallery();
       return;
     }
@@ -1432,6 +1381,7 @@ const uploadFileHint = byId('upload-file-hint');
 const uploadFileClear = byId('upload-file-clear');
 const studioArchiveEl = byId('studio-archive');
 const studioArchiveCount = byId('studio-archive-count');
+const studioArchiveEmpty = byId('studio-archive-empty');
 const studioArchiveList = byId('studio-archive-list');
 
 let activeStudioTab = 'copy';
@@ -1676,12 +1626,11 @@ function toGalleryEntry(frame) {
 
 function renderStudioArchive() {
   if (!studioArchiveEl || !studioArchiveList || !studioArchiveCount) return;
-  const remotePhotos = archivePhotos.filter(p => p.remote);
-  studioArchiveEl.hidden = !remotePhotos.length;
-  studioArchiveCount.textContent = remotePhotos.length ? `${remotePhotos.length}` : '';
+  studioArchiveCount.textContent = `${archivePhotos.length}`;
+  if (studioArchiveEmpty) studioArchiveEmpty.hidden = archivePhotos.length > 0;
   studioArchiveList.innerHTML = '';
 
-  remotePhotos.forEach(photo => {
+  archivePhotos.forEach(photo => {
     const li = document.createElement('li');
     li.className = 'studio-archive__item';
 
@@ -1948,14 +1897,10 @@ async function loadPhotos() {
       } catch {}
     }
 
-    const known = new Set(archivePhotos.map(p => p.id));
-    const additions = collected.filter(frame => !known.has(String(frame.id))).map(toGalleryEntry);
-    if (additions.length) {
-      archivePhotos = [...additions, ...archivePhotos];
-      renderStackDOM();
-      renderGalleryStageDOM();
-      renderStudioArchive();
-    }
+    archivePhotos = collected.map(toGalleryEntry);
+    renderStackDOM();
+    renderGalleryStageDOM();
+    renderStudioArchive();
   } catch (err) {
     console.warn('Could not load remote frames:', err);
   }
