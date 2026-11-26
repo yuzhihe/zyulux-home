@@ -6,6 +6,7 @@ const derive = promisify(scrypt);
 const maxBytes = 4 * 1024 * 1024;
 const sessionSeconds = 30 * 60;
 const idPattern = /^\d{13}-[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/;
+const framePath = /^\/frames\/([^/]+)$/;
 const imagePath = /^\/images\/([^/]+)\/(thumb|full)$/;
 const imageTypes = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/avif']);
 const imageFormats = new Set(['jpeg', 'png', 'webp', 'heif']);
@@ -159,6 +160,45 @@ export function createHandler(store, { now = Date.now, onError = console.error }
     return json(200, { copy });
   }
 
+  async function updateFrame(event, id) {
+    const authorization = event.headers?.authorization;
+    if (!authorization || !validSession(authorization, (await store.getSecret()).sessionKey, now())) {
+      return json(401, { error: 'Unlock Studio to edit photographs.' });
+    }
+    const body = requestBody(event, 4096);
+    let payload;
+    try {
+      payload = body && JSON.parse(body);
+    } catch {
+      return json(400, { error: 'Invalid photograph update payload.' });
+    }
+    const title = typeof payload?.title === 'string' ? payload.title.trim() : '';
+    const location = typeof payload?.location === 'string' ? payload.location.trim() : '';
+    const alt = typeof payload?.alt === 'string' ? payload.alt.trim() : '';
+    if (!title || title.length > 100 || location.length > 100 || !alt || alt.length > 240) {
+      return json(400, { error: 'Enter a title and an image description within the field limits.' });
+    }
+    if (!store.updateFrame) return json(501, { error: 'Editing is not supported.' });
+    const frame = await store.updateFrame(id, { title, location, alt });
+    if (!frame) return json(404, { error: 'Photograph not found.' });
+    return json(200, { frame });
+  }
+
+  async function deleteFrame(event, id) {
+    const authorization = event.headers?.authorization;
+    if (!authorization || !validSession(authorization, (await store.getSecret()).sessionKey, now())) {
+      return json(401, { error: 'Unlock Studio to delete photographs.' });
+    }
+    if (!store.deleteFrame) return json(501, { error: 'Deletion is not supported.' });
+    const deleted = await store.deleteFrame(id);
+    if (!deleted) return json(404, { error: 'Photograph not found.' });
+    const deletes = await Promise.allSettled(['thumb', 'full'].map(size => store.deleteImage(id, size)));
+    for (const result of deletes) {
+      if (result.status === 'rejected') onError(result.reason);
+    }
+    return json(200, { deleted: id });
+  }
+
   return async event => {
     const { method } = event.requestContext.http;
     const path = event.rawPath;
@@ -166,6 +206,11 @@ export function createHandler(store, { now = Date.now, onError = console.error }
       if (method === 'POST' && path === '/session') return await signIn(event);
       if (method === 'POST' && path === '/frames') return await publish(event);
       if (method === 'POST' && path === '/copy') return await saveCopy(event);
+      const frameMatch = framePath.exec(path);
+      if (frameMatch && idPattern.test(frameMatch[1])) {
+        if (method === 'PATCH') return await updateFrame(event, frameMatch[1]);
+        if (method === 'DELETE') return await deleteFrame(event, frameMatch[1]);
+      }
       if (method === 'GET' && path === '/frames') {
         const before = event.queryStringParameters?.before;
         if (before && !idPattern.test(before)) return json(400, { error: 'Invalid archive cursor.' });
