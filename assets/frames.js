@@ -629,34 +629,28 @@ function renderStackDOM() {
   });
 }
 
+function getPhotoAspect(photo) {
+  return photo?.width > 0 && photo?.height > 0 ? photo.width / photo.height : 4 / 3;
+}
+
 function renderGalleryStageDOM() {
   const count = archivePhotos.length;
   const isOverflow = count > 6;
-  const useGrid = count > 0 && count !== 6;
-  if (galleryContainer) {
-    if (isOverflow) galleryContainer.dataset.scrollable = 'true';
-    else delete galleryContainer.dataset.scrollable;
-  }
-  if (useGrid) {
-    galleryStage.dataset.layout = 'grid';
-    galleryStage.dataset.count = String(count);
-  } else {
-    delete galleryStage.dataset.layout;
-    delete galleryStage.dataset.count;
-  }
+  if (count > 0) galleryStage.dataset.count = String(count);
+  else delete galleryStage.dataset.count;
   if (isOverflow) galleryStage.dataset.overflow = 'true';
   else delete galleryStage.dataset.overflow;
   if (galleryEmpty) galleryEmpty.hidden = count > 0;
 
   galleryStage.innerHTML = '';
 
-  archivePhotos.forEach((photo, index) => {
+  archivePhotos.forEach(photo => {
     const slot = document.createElement('button');
     slot.type = 'button';
     slot.className = 'photo-stack-gallery__gallery__slot';
     slot.dataset.photoId = photo.id;
     slot.setAttribute('aria-label', photo.title ? `View ${photo.title}` : 'View photograph');
-    slot.style.setProperty('--card-rotation', `${getCardRotation(index)}deg`);
+    slot.style.setProperty('--photo-aspect', String(getPhotoAspect(photo)));
     if (state.view === 'detail') {
       slot.disabled = true;
       slot.dataset[photo.id === state.selectedId ? 'selected' : 'dimmed'] = 'true';
@@ -668,13 +662,22 @@ function renderGalleryStageDOM() {
     const img = document.createElement('img');
     img.src = photo.previewSrc;
     img.alt = photo.alt;
-    img.width = 480;
-    img.height = 640;
+    if (photo.width && photo.height) {
+      img.width = photo.width;
+      img.height = photo.height;
+    }
     img.decoding = 'async';
     img.draggable = false;
-    if (photo.focalPoint) {
-      img.style.objectPosition = `${photo.focalPoint.x}% ${photo.focalPoint.y}%`;
-    }
+    img.addEventListener('load', () => {
+      if (img.naturalWidth && img.naturalHeight) {
+        const naturalAspect = img.naturalWidth / img.naturalHeight;
+        if (!photo.width || !photo.height || Math.abs(naturalAspect - getPhotoAspect(photo)) > 0.01) {
+          photo.width = img.naturalWidth;
+          photo.height = img.naturalHeight;
+          slot.style.setProperty('--photo-aspect', String(naturalAspect));
+        }
+      }
+    }, { once: true });
 
     card.append(img);
     slot.append(card);
@@ -817,13 +820,11 @@ function openScatteredGallery() {
         const dy = first.cy - last.cy;
         const scale = first.width / last.width;
         const fromRot = STACK_ROTATIONS[idx] ?? 0;
-        const toRot = getCardRotation(idx);
-        const deltaRot = fromRot - toRot;
 
         const slotAnim = slotEl.animate(
           [
             {
-              transform: `translate3d(${dx.toFixed(2)}px, ${dy.toFixed(2)}px, 0) scale(${scale.toFixed(4)}) rotate(${deltaRot}deg)`,
+              transform: `translate3d(${dx.toFixed(2)}px, ${dy.toFixed(2)}px, 0) scale(${scale.toFixed(4)}) rotate(${fromRot}deg)`,
               opacity: idx >= 3 ? 0 : 1
             },
             {
@@ -831,7 +832,7 @@ function openScatteredGallery() {
               opacity: 1
             }
           ],
-          { duration: 480, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
+          { duration: 460, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
         );
         activeGalleryAnimations.push(slotAnim);
         slotAnim.onfinish = () => slotAnim.cancel();
@@ -855,13 +856,12 @@ function openPhotoDetail(photoId, { animateFromSlot = true } = {}) {
   const photoIndex = archivePhotos.findIndex(p => p.id === photoId);
   if (photoIndex < 0) return;
   const photo = archivePhotos[photoIndex];
-  const cardRotation = getCardRotation(photoIndex);
 
   const stageSlots = Array.from(galleryStage.querySelectorAll('.photo-stack-gallery__gallery__slot'));
   const selectedSlot = stageSlots.find(el => el.dataset.photoId === photoId);
   if (!selectedSlot) return;
 
-  if (!animateFromSlot && galleryContainer?.dataset.scrollable === 'true') {
+  if (!animateFromSlot) {
     selectedSlot.scrollIntoView({ block: 'nearest', behavior: 'instant' });
   }
   const fromRect = animateFromSlot ? selectedSlot.getBoundingClientRect() : null;
@@ -875,10 +875,8 @@ function openPhotoDetail(photoId, { animateFromSlot = true } = {}) {
   syncDetailNav(photoIndex);
 
   const previewUrl = selectedSlot.querySelector('img')?.currentSrc || photo.previewSrc;
-  const focalPos = photo.focalPoint ? `${photo.focalPoint.x}% ${photo.focalPoint.y}%` : '50% 50%';
+  detailMedia.style.setProperty('--photo-aspect', String(getPhotoAspect(photo)));
   detailPreviewImg.alt = photo.alt;
-  detailPreviewImg.style.objectPosition = focalPos;
-  detailFullImg.style.objectPosition = focalPos;
   if (detailPreviewImg.src !== previewUrl) {
     detailPreviewImg.src = previewUrl;
   }
@@ -908,13 +906,13 @@ function openPhotoDetail(photoId, { animateFromSlot = true } = {}) {
     const anim = detailMedia.animate(
       [
         {
-          transform: `translate3d(${dx.toFixed(2)}px, ${dy.toFixed(2)}px, 0) scale(${sx.toFixed(4)}, ${sy.toFixed(4)}) rotate(${cardRotation}deg)`
+          transform: `translate3d(${dx.toFixed(2)}px, ${dy.toFixed(2)}px, 0) scale(${sx.toFixed(4)}, ${sy.toFixed(4)})`
         },
         {
-          transform: 'translate3d(0px, 0px, 0) scale(1, 1) rotate(0deg)'
+          transform: 'translate3d(0px, 0px, 0) scale(1, 1)'
         }
       ],
-      { duration: 440, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
+      { duration: 420, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
     );
     activeGalleryAnimations.push(anim);
     anim.onfinish = () => anim.cancel();
@@ -974,8 +972,6 @@ function closePhotoDetailToGallery() {
   if (state.view !== 'detail') return;
   detailToken++;
   const photoId = state.selectedId;
-  const photoIndex = archivePhotos.findIndex(p => p.id === photoId);
-  const cardRotation = getCardRotation(Math.max(0, photoIndex));
 
   const stageSlots = Array.from(galleryStage.querySelectorAll('.photo-stack-gallery__gallery__slot'));
   const selectedSlot = stageSlots.find(el => el.dataset.photoId === photoId);
@@ -1005,13 +1001,13 @@ function closePhotoDetailToGallery() {
     const anim = selectedSlot.animate(
       [
         {
-          transform: `translate3d(${dx.toFixed(2)}px, ${dy.toFixed(2)}px, 0) scale(${sx.toFixed(4)}, ${sy.toFixed(4)}) rotate(${-cardRotation}deg)`
+          transform: `translate3d(${dx.toFixed(2)}px, ${dy.toFixed(2)}px, 0) scale(${sx.toFixed(4)}, ${sy.toFixed(4)})`
         },
         {
-          transform: 'translate3d(0px, 0px, 0) scale(1, 1) rotate(0deg)'
+          transform: 'translate3d(0px, 0px, 0) scale(1, 1)'
         }
       ],
-      { duration: 400, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
+      { duration: 380, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
     );
     activeGalleryAnimations.push(anim);
     anim.onfinish = () => anim.cancel();
@@ -1094,9 +1090,7 @@ function closeGalleryToRest() {
       const dx = (last.left + last.width / 2) - (first.left + first.width / 2);
       const dy = (last.top + last.height / 2) - (first.top + first.height / 2);
       const scale = lastW / firstW;
-      const fromRot = getCardRotation(idx);
-      const toRot = STACK_ROTATIONS[idx] ?? 0;
-      const deltaRot = toRot - fromRot;
+      const deltaRot = STACK_ROTATIONS[idx] ?? 0;
 
       const keyframes = idx < 3
         ? [
@@ -1386,6 +1380,8 @@ const uploadFilePreview = byId('upload-file-preview');
 const uploadFileName = byId('upload-file-name');
 const uploadFileHint = byId('upload-file-hint');
 const uploadFileClear = byId('upload-file-clear');
+const uploadQueueEl = byId('upload-queue');
+const uploadDetailsEl = byId('upload-details');
 const uploadDetailsHint = byId('upload-details-hint');
 const uploadMetadata = ['title', 'location', 'alt'].map(field => [field, byId(`upload-${field}`)]);
 const studioArchiveEl = byId('studio-archive');
@@ -1419,10 +1415,43 @@ function syncUploadControls() {
   const busy = Boolean(uploadBatch);
   uploadImageInput.disabled = uploadFileClear.disabled = busy;
   for (const [, input] of uploadMetadata) input.disabled = busy;
+  if (uploadQueueEl) uploadQueueEl.inert = busy;
   publishButton.disabled = !apiBase || busy || !uploadFiles.length;
   tabCopyBtn.disabled = busy;
   studioArchiveList.inert = busy;
   if (busy) uploadFileDrop.classList.remove('is-dragover');
+}
+
+function renderUploadQueue() {
+  if (!uploadQueueEl) return;
+  uploadQueueEl.hidden = uploadFiles.length < 2;
+  uploadQueueEl.innerHTML = '';
+  if (uploadFiles.length < 2) return;
+  uploadFiles.forEach((file, idx) => {
+    const li = document.createElement('li');
+    li.className = 'studio-queue__item';
+
+    const name = document.createElement('span');
+    name.className = 'studio-queue__name';
+    name.textContent = file.name;
+
+    const size = document.createElement('span');
+    size.className = 'studio-queue__size';
+    size.textContent = formatFileBytes(file.size);
+
+    const removeBtn = document.createElement('button');
+    removeBtn.type = 'button';
+    removeBtn.className = 'studio-queue__remove';
+    removeBtn.setAttribute('aria-label', `Remove ${file.name}`);
+    removeBtn.textContent = '×';
+    removeBtn.addEventListener('click', () => {
+      const next = uploadFiles.filter((_, i) => i !== idx);
+      setUploadFiles(next);
+    });
+
+    li.append(name, size, removeBtn);
+    uploadQueueEl.append(li);
+  });
 }
 
 function syncUploadFileUI() {
@@ -1434,19 +1463,20 @@ function syncUploadFileUI() {
   const count = uploadFiles.length;
   uploadFileClear.hidden = !count;
   uploadDetailsHint.hidden = count < 2;
-  publishButton.textContent = count > 1 ? 'Publish photographs' : 'Publish photograph';
+  publishButton.textContent = count > 1 ? `Publish ${count} photographs` : 'Publish photograph';
+  renderUploadQueue();
   syncUploadControls();
   if (!file) {
     uploadFileThumb.hidden = true;
     uploadFilePreview.removeAttribute('src');
-    uploadFileName.textContent = 'Choose photographs';
+    uploadFileName.textContent = 'Select or drop photographs';
     uploadFileHint.textContent = 'JPEG, PNG, WebP or AVIF · up to 4 MB each';
     return;
   }
   previewObjectUrl = URL.createObjectURL(file);
   uploadFilePreview.src = previewObjectUrl;
   uploadFileThumb.hidden = false;
-  uploadFileName.textContent = count === 1 ? file.name : `${count} photographs selected`;
+  uploadFileName.textContent = count === 1 ? file.name : `${count} photographs ready`;
   const bytes = uploadFiles.reduce((total, selected) => total + selected.size, 0);
   uploadFileHint.textContent = count === 1 ? formatFileBytes(bytes) : `${formatFileBytes(bytes)} total`;
 }
@@ -1640,6 +1670,8 @@ function toGalleryEntry(frame) {
     id: String(frame.id),
     title,
     location,
+    width: Number(frame.width) || 0,
+    height: Number(frame.height) || 0,
     previewSrc: `${url}/thumb`,
     src: `${url}/full`,
     alt,
@@ -2131,6 +2163,7 @@ upload.addEventListener('submit', async event => {
       setStudioStatus(`Published ${files.length - failures.length} of ${files.length} ${noun}. ${failures.length} failed. ${details}`, 'error');
     } else {
       upload.reset();
+      if (uploadDetailsEl) uploadDetailsEl.open = false;
       setUploadFiles([]);
       setStudioStatus(`Published ${files.length} ${noun}.`, 'ok');
     }

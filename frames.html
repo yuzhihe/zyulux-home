@@ -100,7 +100,7 @@
     <div class="photo-stack-gallery__detail" id="gallery-detail" hidden>
       <div class="photo-stack-gallery__detail__content" id="detail-content">
         <div class="photo-stack-gallery__detail__media" id="detail-media">
-          <img class="photo-stack-gallery__detail__preview-image" id="detail-preview-img" alt="" width="480" height="640" decoding="async" draggable="false">
+          <img class="photo-stack-gallery__detail__preview-image" id="detail-preview-img" alt="" decoding="async" draggable="false">
           <img class="photo-stack-gallery__detail__full-image" id="detail-full-img" alt="" decoding="async" draggable="false">
         </div>
         <div class="photo-stack-gallery__detail__meta" id="detail-meta">
@@ -144,7 +144,7 @@
           <h2 id="studio-title" class="studio-title">Studio</h2>
           <div class="studio-tabs" id="studio-tabs" role="tablist" aria-label="Studio mode" hidden>
             <button type="button" class="studio-tab" role="tab" id="tab-copy" data-studio-tab="copy" aria-selected="true">Words</button>
-            <button type="button" class="studio-tab" role="tab" id="tab-frame" data-studio-tab="frame" aria-selected="false">Photograph</button>
+            <button type="button" class="studio-tab" role="tab" id="tab-frame" data-studio-tab="frame" aria-selected="false">Photographs</button>
           </div>
         </div>
         <div class="studio-header__actions">
@@ -189,7 +189,6 @@
         <section id="studio-panel-frame" class="studio-panel" role="tabpanel" aria-labelledby="tab-frame" hidden>
           <form id="upload" class="studio-form">
             <div class="studio-field">
-              <label for="upload-image">Photographs</label>
               <div class="studio-file">
                 <input id="upload-image" class="studio-file__input" type="file" accept="image/jpeg,image/png,image/webp,image/avif,image/heic,image/heif,.heic,.heif" multiple aria-describedby="upload-file-hint">
                 <label for="upload-image" class="studio-file__drop" id="upload-file-drop">
@@ -197,28 +196,36 @@
                     <img id="upload-file-preview" alt="">
                   </span>
                   <span class="studio-file__meta">
-                    <span class="studio-file__name" id="upload-file-name">Choose photographs</span>
+                    <span class="studio-file__name" id="upload-file-name">Select or drop photographs</span>
                     <span class="studio-file__hint" id="upload-file-hint">JPEG, PNG, WebP or AVIF · up to 4 MB each</span>
                   </span>
                 </label>
                 <button type="button" class="studio-inline-btn studio-file__clear" id="upload-file-clear" hidden>Clear</button>
               </div>
-              <span class="studio-file__hint" id="upload-details-hint" hidden>Details apply to all selected photographs.</span>
+              <ul class="studio-queue" id="upload-queue" hidden></ul>
             </div>
-            <div class="studio-field-row">
-              <div class="studio-field">
-                <label for="upload-title">Title</label>
-                <input id="upload-title" type="text" placeholder="Mount Temple" maxlength="100">
+
+            <details class="studio-details" id="upload-details">
+              <summary class="studio-details__summary">Add title, location or caption <span class="studio-details__opt">optional</span></summary>
+              <div class="studio-details__body">
+                <p class="studio-file__hint" id="upload-details-hint" hidden>Applies to all selected photographs.</p>
+                <div class="studio-field-row">
+                  <div class="studio-field">
+                    <label for="upload-title">Title</label>
+                    <input id="upload-title" type="text" placeholder="Mount Temple" maxlength="100">
+                  </div>
+                  <div class="studio-field">
+                    <label for="upload-location">Location</label>
+                    <input id="upload-location" type="text" placeholder="Alberta, Canada" maxlength="100">
+                  </div>
+                </div>
+                <div class="studio-field">
+                  <label for="upload-alt">Caption</label>
+                  <textarea id="upload-alt" class="studio-textarea--compact" rows="2" placeholder="Optional note or description" maxlength="240"></textarea>
+                </div>
               </div>
-              <div class="studio-field">
-                <label for="upload-location">Location</label>
-                <input id="upload-location" type="text" placeholder="Alberta, Canada" maxlength="100">
-              </div>
-            </div>
-            <div class="studio-field">
-              <label for="upload-alt">Caption &amp; description</label>
-              <textarea id="upload-alt" class="studio-textarea--compact" rows="2" placeholder="First alpine light on the snow-covered east ridge." maxlength="240"></textarea>
-            </div>
+            </details>
+
             <div class="studio-actions">
               <button class="studio-submit" type="submit" disabled>Publish photograph</button>
             </div>
