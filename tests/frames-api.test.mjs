@@ -8,6 +8,8 @@ const password = 'a-long-test-password';
 const salt = randomBytes(16);
 const secret = { salt, passwordHash: scryptSync(password, salt, 64), sessionKey: randomBytes(32) };
 const photo = await readFile(new URL('../assets/frames/skye-960.webp', import.meta.url));
+const photographMetadata = { title: 'A photograph', location: 'Scotland', alt: 'Cloud above a green ridge' };
+const emptyMetadata = { title: '', location: '', alt: '' };
 
 function fixture() {
   const frames = [];
@@ -52,11 +54,9 @@ function fixture() {
     });
   };
   const signIn = value => send('POST', '/session', { body: JSON.stringify({ password: value }) });
-  const publish = (token, bytes = photo, type = 'image/webp') => {
+  const publish = (token, bytes = photo, type = 'image/webp', metadata = photographMetadata) => {
     const body = new FormData();
-    body.set('title', 'A photograph');
-    body.set('location', 'Scotland');
-    body.set('alt', 'Cloud above a green ridge');
+    for (const [field, value] of Object.entries(metadata)) body.set(field, value);
     body.set('image', new Blob([bytes], { type }), 'photograph');
     return send('POST', '/frames', { body, headers: token ? { Authorization: `Bearer ${token}` } : {} });
   };
@@ -102,6 +102,38 @@ test('a valid upload publishes both normalized images and an archive entry', asy
     assert.equal(Buffer.from(image.body, 'base64').toString('ascii', 8, 12), 'WEBP');
   }
   assert.equal((await f.send('GET', '/frames', { queryStringParameters: { before: 'invalid' } })).statusCode, 400);
+});
+
+test('a photograph can be published with blank or omitted metadata', async () => {
+  const f = fixture();
+  const { token } = JSON.parse((await f.signIn(password)).body);
+  for (const metadata of [{}, { title: '', location: '  ', alt: '\t' }]) {
+    const response = await f.publish(token, photo, 'image/webp', metadata);
+    assert.equal(response.statusCode, 201);
+    const { title, location, alt } = JSON.parse(response.body).frame;
+    assert.deepEqual({ title, location, alt }, emptyMetadata);
+  }
+  assert.equal(f.frames.length, 2);
+});
+
+test('publish and edit reject oversized or malformed photograph metadata', async () => {
+  const f = fixture();
+  const { token } = JSON.parse((await f.signIn(password)).body);
+  const { frame } = JSON.parse((await f.publish(token)).body);
+  const patch = metadata => f.send('PATCH', `/frames/${frame.id}`, {
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify(metadata)
+  });
+  for (const [field, limit] of Object.entries({ title: 100, location: 100, alt: 240 })) {
+    const oversized = { [field]: 'x'.repeat(limit + 1) };
+    assert.equal((await f.publish(token, photo, 'image/webp', oversized)).statusCode, 400, field);
+    assert.equal((await patch(oversized)).statusCode, 400, field);
+    assert.equal((await f.publish(token, photo, 'image/webp', { [field]: new Blob(['text']) })).statusCode, 400, field);
+    assert.equal((await patch({ [field]: null })).statusCode, 400, field);
+  }
+  assert.equal((await patch([])).statusCode, 400);
+  assert.equal(f.frames.length, 1);
+  assert.deepEqual(f.frames[0], frame);
 });
 
 test('a failed image write does not publish an incomplete work', async () => {
@@ -174,10 +206,18 @@ test('Studio can update and delete published frames and save copy', async () => 
 
   // PATCH frame
   assert.equal((await f.send('PATCH', `/frames/${frame.id}`, { body: JSON.stringify({ title: 'X', location: '', alt: 'Y' }) })).statusCode, 401);
-  assert.equal((await f.send('PATCH', `/frames/${frame.id}`, {
+  const clearedRes = await f.send('PATCH', `/frames/${frame.id}`, {
     headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ title: '', location: '', alt: 'Y' })
-  })).statusCode, 400);
+    body: JSON.stringify({ title: '', location: '  ', alt: '' })
+  });
+  assert.equal(clearedRes.statusCode, 200);
+  assert.deepEqual(JSON.parse(clearedRes.body).frame, { ...frame, ...emptyMetadata });
+  const partialRes = await f.send('PATCH', `/frames/${frame.id}`, {
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ location: ' Highlands ' })
+  });
+  assert.equal(partialRes.statusCode, 200);
+  assert.deepEqual(JSON.parse(partialRes.body).frame, { ...frame, ...emptyMetadata, location: 'Highlands' });
   const patchRes = await f.send('PATCH', `/frames/${frame.id}`, {
     headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({ title: 'Updated Title', location: 'Highlands', alt: 'Updated description' })

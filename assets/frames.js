@@ -516,6 +516,7 @@ const STACK_HEIGHT = 142;
 const VIEWPORT_PAD = 16;
 
 let archivePhotos = [];
+let loadingArchiveChanges;
 
 const stackPosition = byId('stack-position');
 const stackButton = byId('stack-button');
@@ -654,8 +655,12 @@ function renderGalleryStageDOM() {
     slot.type = 'button';
     slot.className = 'photo-stack-gallery__gallery__slot';
     slot.dataset.photoId = photo.id;
-    slot.setAttribute('aria-label', `View ${photo.title}`);
+    slot.setAttribute('aria-label', photo.title ? `View ${photo.title}` : 'View photograph');
     slot.style.setProperty('--card-rotation', `${getCardRotation(index)}deg`);
+    if (state.view === 'detail') {
+      slot.disabled = true;
+      slot.dataset[photo.id === state.selectedId ? 'selected' : 'dimmed'] = 'true';
+    }
 
     const card = document.createElement('span');
     card.className = 'photo-stack-gallery__gallery__card';
@@ -683,6 +688,7 @@ function renderGalleryStageDOM() {
 
     galleryStage.append(slot);
   });
+  if (state.view === 'detail') syncDetailNav(archivePhotos.findIndex(photo => photo.id === state.selectedId));
 }
 
 function showPreviewStack(pinned = false) {
@@ -876,7 +882,8 @@ function openPhotoDetail(photoId, { animateFromSlot = true } = {}) {
   if (detailPreviewImg.src !== previewUrl) {
     detailPreviewImg.src = previewUrl;
   }
-  detailCaption.textContent = photo.caption || `${photo.title}${photo.location ? ` — ${photo.location}` : ''}`;
+  detailCaption.textContent = photo.caption;
+  detailCaption.hidden = !photo.caption;
 
   detailEl.hidden = false;
   const toRect = detailMedia.getBoundingClientRect();
@@ -1379,6 +1386,8 @@ const uploadFilePreview = byId('upload-file-preview');
 const uploadFileName = byId('upload-file-name');
 const uploadFileHint = byId('upload-file-hint');
 const uploadFileClear = byId('upload-file-clear');
+const uploadDetailsHint = byId('upload-details-hint');
+const uploadMetadata = ['title', 'location', 'alt'].map(field => [field, byId(`upload-${field}`)]);
 const studioArchiveEl = byId('studio-archive');
 const studioArchiveCount = byId('studio-archive-count');
 const studioArchiveEmpty = byId('studio-archive-empty');
@@ -1388,6 +1397,8 @@ let activeStudioTab = 'copy';
 let token = '';
 let sessionTimer;
 let signInRequest;
+let uploadFiles = [];
+let uploadBatch;
 let previewObjectUrl = '';
 let editingFrameId = null;
 let confirmingDeleteId = null;
@@ -1404,50 +1415,64 @@ function formatFileBytes(bytes) {
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
 }
 
+function syncUploadControls() {
+  const busy = Boolean(uploadBatch);
+  uploadImageInput.disabled = uploadFileClear.disabled = busy;
+  for (const [, input] of uploadMetadata) input.disabled = busy;
+  publishButton.disabled = !apiBase || busy || !uploadFiles.length;
+  tabCopyBtn.disabled = busy;
+  studioArchiveList.inert = busy;
+  if (busy) uploadFileDrop.classList.remove('is-dragover');
+}
+
 function syncUploadFileUI() {
   if (previewObjectUrl) {
     URL.revokeObjectURL(previewObjectUrl);
     previewObjectUrl = '';
   }
-  const file = uploadImageInput?.files?.[0];
+  const [file] = uploadFiles;
+  const count = uploadFiles.length;
+  uploadFileClear.hidden = !count;
+  uploadDetailsHint.hidden = count < 2;
+  publishButton.textContent = count > 1 ? 'Publish photographs' : 'Publish photograph';
+  syncUploadControls();
   if (!file) {
     uploadFileThumb.hidden = true;
     uploadFilePreview.removeAttribute('src');
-    uploadFileName.textContent = 'Choose an image';
-    uploadFileHint.textContent = 'JPEG, PNG, WebP or AVIF · up to 4 MB';
-    uploadFileClear.hidden = true;
+    uploadFileName.textContent = 'Choose photographs';
+    uploadFileHint.textContent = 'JPEG, PNG, WebP or AVIF · up to 4 MB each';
     return;
   }
   previewObjectUrl = URL.createObjectURL(file);
   uploadFilePreview.src = previewObjectUrl;
   uploadFileThumb.hidden = false;
-  uploadFileName.textContent = file.name;
-  uploadFileHint.textContent = formatFileBytes(file.size);
-  uploadFileClear.hidden = false;
+  uploadFileName.textContent = count === 1 ? file.name : `${count} photographs selected`;
+  const bytes = uploadFiles.reduce((total, selected) => total + selected.size, 0);
+  uploadFileHint.textContent = count === 1 ? formatFileBytes(bytes) : `${formatFileBytes(bytes)} total`;
 }
 
-if (uploadImageInput) {
-  uploadImageInput.addEventListener('change', syncUploadFileUI);
-  uploadFileClear.addEventListener('click', () => {
-    uploadImageInput.value = '';
-    syncUploadFileUI();
-  });
-  uploadFileDrop.addEventListener('dragover', event => {
-    event.preventDefault();
-    uploadFileDrop.classList.add('is-dragover');
-  });
-  uploadFileDrop.addEventListener('dragleave', () => {
-    uploadFileDrop.classList.remove('is-dragover');
-  });
-  uploadFileDrop.addEventListener('drop', event => {
-    event.preventDefault();
-    uploadFileDrop.classList.remove('is-dragover');
-    if (event.dataTransfer?.files?.length) {
-      uploadImageInput.files = event.dataTransfer.files;
-      syncUploadFileUI();
-    }
-  });
+function setUploadFiles(files) {
+  uploadFiles = Array.from(files);
+  uploadImageInput.value = '';
+  syncUploadFileUI();
 }
+
+uploadImageInput.addEventListener('change', () => {
+  if (uploadImageInput.files.length) setUploadFiles(uploadImageInput.files);
+});
+uploadFileClear.addEventListener('click', () => setUploadFiles([]));
+uploadFilePreview.addEventListener('error', () => { uploadFileThumb.hidden = true; });
+uploadFileDrop.addEventListener('dragover', event => {
+  event.preventDefault();
+  if (!uploadBatch) uploadFileDrop.classList.add('is-dragover');
+});
+uploadFileDrop.addEventListener('dragleave', () => uploadFileDrop.classList.remove('is-dragover'));
+uploadFileDrop.addEventListener('drop', event => {
+  event.preventDefault();
+  uploadFileDrop.classList.remove('is-dragover');
+  const files = event.dataTransfer?.files;
+  if (!uploadBatch && files?.length) setUploadFiles(files);
+});
 
 function autoSizeCopyTextarea() {
   if (!copyTextInput) return;
@@ -1479,10 +1504,8 @@ function setStudioTab(tab, { clearStatus = true } = {}) {
     renderStudioArchive();
     if (!apiBase) {
       setStudioStatus('Local preview mode — connect FRAMES_API_URL to publish online.');
-      publishButton.disabled = true;
-    } else {
-      publishButton.disabled = false;
     }
+    syncUploadControls();
   }
 }
 
@@ -1611,14 +1634,16 @@ copyResetBtn.addEventListener('click', async () => {
 
 function toGalleryEntry(frame) {
   const url = `${apiBase}/images/${encodeURIComponent(frame.id)}`;
+  const { title = '', location = '', alt = '' } = frame;
+  const heading = title && location ? `${title} (${location})` : title || location;
   return {
     id: String(frame.id),
-    title: frame.title,
-    location: frame.location || '',
+    title,
+    location,
     previewSrc: `${url}/thumb`,
     src: `${url}/full`,
-    alt: frame.alt,
-    caption: `${frame.title}${frame.location ? ` (${frame.location})` : ''} — ${frame.alt}`,
+    alt,
+    caption: [heading, alt].filter(Boolean).join(' — '),
     focalPoint: { x: 50, y: 50 },
     remote: true
   };
@@ -1649,7 +1674,7 @@ function renderStudioArchive() {
     info.className = 'studio-archive__info';
     const titleEl = document.createElement('span');
     titleEl.className = 'studio-archive__title';
-    titleEl.textContent = photo.title;
+    titleEl.textContent = photo.title || 'Untitled';
     info.append(titleEl);
     if (photo.location) {
       const locEl = document.createElement('span');
@@ -1722,7 +1747,6 @@ function renderStudioArchive() {
       const titleInput = document.createElement('input');
       titleInput.type = 'text';
       titleInput.maxLength = 100;
-      titleInput.required = true;
       titleInput.value = photo.title;
       titleField.append(titleLabel, titleInput);
 
@@ -1746,7 +1770,6 @@ function renderStudioArchive() {
       altInput.className = 'studio-textarea--compact';
       altInput.rows = 2;
       altInput.maxLength = 240;
-      altInput.required = true;
       altInput.value = photo.alt;
       altField.append(altLabel, altInput);
 
@@ -1790,10 +1813,6 @@ function renderStudioArchive() {
 async function handleUpdateFrame(id, payload) {
   const session = token;
   if (!session || !apiBase || session === 'local-preview') return;
-  if (!payload.title || !payload.alt) {
-    setStudioStatus('Enter a title and an image description.', 'error');
-    return;
-  }
   busyFrameId = id;
   renderStudioArchive();
   setStudioStatus('Saving photograph details…');
@@ -1811,10 +1830,12 @@ async function handleUpdateFrame(id, payload) {
     const idx = archivePhotos.findIndex(p => p.id === id);
     if (idx >= 0) {
       archivePhotos[idx] = updated;
+      loadingArchiveChanges?.add(id);
       renderStackDOM();
       renderGalleryStageDOM();
       if (state.view === 'detail' && state.selectedId === id) {
         detailCaption.textContent = updated.caption;
+        detailCaption.hidden = !updated.caption;
         detailPreviewImg.alt = updated.alt;
       }
     }
@@ -1843,6 +1864,7 @@ async function handleDeleteFrame(id) {
     });
     if (session !== token) return;
     archivePhotos = archivePhotos.filter(p => p.id !== id);
+    loadingArchiveChanges?.add(id);
     if (state.view === 'detail' && state.selectedId === id) {
       closePhotoDetailToGallery();
     }
@@ -1860,18 +1882,35 @@ async function handleDeleteFrame(id) {
   }
 }
 
-async function request(path, options) {
-  const response = await fetch(`${apiBase}${path}`, options);
-  const data = await response.json().catch(() => null);
-  if (!response.ok || !data) {
-    const error = new Error(data?.error || data?.message || 'The archive is temporarily unavailable. Try again.');
-    error.status = response.status;
+async function request(path, { timeoutMs = 20000, signal, ...options } = {}) {
+  const controller = new AbortController();
+  const abort = () => controller.abort(signal.reason);
+  if (signal?.aborted) abort();
+  else signal?.addEventListener('abort', abort, { once: true });
+  const timeoutError = new Error('Request timed out. Check your connection and try again.');
+  timeoutError.name = 'TimeoutError';
+  const timer = setTimeout(() => controller.abort(timeoutError), timeoutMs);
+  try {
+    const response = await fetch(`${apiBase}${path}`, { ...options, signal: controller.signal });
+    const data = await response.json().catch(() => null);
+    controller.signal.throwIfAborted();
+    if (!response.ok || !data) {
+      const error = new Error(data?.error || data?.message || 'The archive is temporarily unavailable. Try again.');
+      error.status = response.status;
+      throw error;
+    }
+    return data;
+  } catch (error) {
+    if (controller.signal.reason === timeoutError) throw timeoutError;
     throw error;
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener('abort', abort);
   }
-  return data;
 }
 
 async function loadPhotos() {
+  loadingArchiveChanges = new Set();
   try {
     const collected = [];
     let cursor = null;
@@ -1897,25 +1936,35 @@ async function loadPhotos() {
       } catch {}
     }
 
-    archivePhotos = collected.map(toGalleryEntry);
+    // Preserve Studio changes made while the initial archive pages were loading.
+    const fetchedPhotos = collected.filter(frame => !loadingArchiveChanges.has(String(frame.id))).map(toGalleryEntry);
+    archivePhotos = [...archivePhotos, ...fetchedPhotos];
     renderStackDOM();
     renderGalleryStageDOM();
     renderStudioArchive();
   } catch (err) {
     console.warn('Could not load remote frames:', err);
+  } finally {
+    loadingArchiveChanges = undefined;
   }
 }
 
-function lockStudio(message = '') {
+function lockStudio(message = '', { keepUpload = false } = {}) {
   clearTimeout(sessionTimer);
   token = '';
   editingFrameId = null;
   confirmingDeleteId = null;
   busyFrameId = null;
-  upload.reset();
-  syncUploadFileUI();
+  uploadBatch?.abort();
+  uploadBatch = undefined;
+  if (keepUpload) {
+    syncUploadControls();
+  } else {
+    upload.reset();
+    setUploadFiles([]);
+  }
   copySubmitBtn.disabled = copyResetBtn.disabled = false;
-  publishButton.disabled = lockButton.disabled = false;
+  lockButton.disabled = false;
   studioTabs.hidden = true;
   studioWorkspace.hidden = true;
   lockButton.hidden = true;
@@ -1926,11 +1975,7 @@ function lockStudio(message = '') {
 
 function openStudio() {
   if (!studio.showModal) return;
-  if (token) {
-    unlockStudioUI({ fresh: false });
-  } else {
-    lockStudio();
-  }
+  if (token) unlockStudioUI({ fresh: false });
   studio.showModal();
   if (!token) {
     requestAnimationFrame(() => password.focus());
@@ -1983,7 +2028,8 @@ signIn.addEventListener('submit', async event => {
     unlockStudioUI({ fresh: true });
   } catch (error) {
     if (!attempt.signal.aborted) {
-      setStudioStatus(error.status ? error.message : 'Studio could not be reached. Try again.', 'error');
+      const message = error.status || error.name === 'TimeoutError' ? error.message : 'Studio could not be reached. Try again.';
+      setStudioStatus(message, 'error');
     }
   } finally {
     signInRequest = undefined;
@@ -1994,7 +2040,8 @@ signIn.addEventListener('submit', async event => {
 
 async function prepareFile(file) {
   const maxBytes = 4 * 1024 * 1024;
-  if (file.size <= maxBytes && /^image\/(jpeg|png|webp|avif)$/.test(file.type)) return file;
+  const canKeepOriginal = file.size <= maxBytes && /^image\/(jpeg|png|webp|avif)$/.test(file.type);
+  if (canKeepOriginal && file.size <= 800 * 1024) return file;
   const url = URL.createObjectURL(file);
   const image = new Image();
   try {
@@ -2009,53 +2056,90 @@ async function prepareFile(file) {
     context.fillStyle = '#0d0d0d';
     context.fillRect(0, 0, canvas.width, canvas.height);
     context.drawImage(image, 0, 0, canvas.width, canvas.height);
-    for (const quality of [0.91, 0.82]) {
-      const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', quality));
-      if (blob && blob.size <= maxBytes) return blob;
+    for (const [type, quality] of [['image/webp', 0.86], ['image/jpeg', 0.86], ['image/jpeg', 0.78]]) {
+      const blob = await new Promise(resolve => canvas.toBlob(resolve, type, quality));
+      if (blob?.type === type && blob.size && blob.size <= maxBytes) {
+        return canKeepOriginal && file.size <= blob.size ? file : blob;
+      }
     }
   } catch {
     // Some browsers cannot decode a phone's original format.
   } finally {
     URL.revokeObjectURL(url);
   }
+  if (canKeepOriginal) return file;
   throw new Error('This photograph could not be resized. Try exporting it as a JPEG under 4 MB.');
 }
 
 upload.addEventListener('submit', async event => {
   event.preventDefault();
   const session = token;
-  publishButton.disabled = lockButton.disabled = true;
-  setStudioStatus('Preparing photograph…');
+  const files = uploadFiles;
+  if (!session || !apiBase || uploadBatch || !files.length) return;
+
+  const metadata = uploadMetadata.map(([field, input]) => [field, input.value.trim()]);
+  const failures = [];
+  const batch = new AbortController();
+  uploadBatch = batch;
+  lockButton.disabled = true;
+  syncUploadControls();
   try {
-    const file = byId('upload-image').files[0];
-    const form = new FormData();
-    for (const field of ['title', 'location', 'alt']) form.set(field, byId(`upload-${field}`).value.trim());
-    form.set('image', await prepareFile(file), 'photograph');
-    if (session !== token) return;
-    setStudioStatus('Publishing…');
-    const { frame } = await request('/frames', {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${session}` },
-      body: form
-    });
-    const entry = toGalleryEntry(frame);
-    if (!archivePhotos.some(p => p.id === entry.id)) {
-      archivePhotos.unshift(entry);
-      renderStackDOM();
-      renderGalleryStageDOM();
-      renderStudioArchive();
+    for (const [index, file] of files.entries()) {
+      const progress = `${index + 1} / ${files.length}`;
+      let entry;
+      try {
+        setStudioStatus(`Preparing ${progress}…`);
+        const image = await prepareFile(file);
+        if (batch.signal.aborted) return;
+        const form = new FormData();
+        for (const [field, value] of metadata) form.set(field, value);
+        form.set('image', image, 'photograph');
+        setStudioStatus(`Publishing ${progress}…`);
+        const { frame } = await request('/frames', {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${session}` },
+          body: form,
+          signal: batch.signal,
+          timeoutMs: 45000
+        });
+        if (!frame?.id) throw new Error('The archive returned an incomplete response. Try again.');
+        entry = toGalleryEntry(frame);
+      } catch (error) {
+        if (batch.signal.aborted) return;
+        if (error.status === 401) {
+          setUploadFiles([...failures.map(failure => failure.file), ...files.slice(index)]);
+          lockStudio('Session expired. Unlock Studio to continue.', { keepUpload: true });
+          return;
+        }
+        failures.push({ file, message: error.message || 'Publishing failed. Try again.' });
+        continue;
+      }
+
+      if (!archivePhotos.some(photo => photo.id === entry.id)) {
+        archivePhotos.unshift(entry);
+        loadingArchiveChanges?.add(entry.id);
+        renderStackDOM();
+        renderGalleryStageDOM();
+        renderStudioArchive();
+      }
     }
-    if (session === token) {
+
+    const noun = files.length === 1 ? 'photograph' : 'photographs';
+    if (failures.length) {
+      setUploadFiles(failures.map(failure => failure.file));
+      const details = failures.map(({ file, message }) => `${file.name} — ${message}`).join(' ');
+      setStudioStatus(`Published ${files.length - failures.length} of ${files.length} ${noun}. ${failures.length} failed. ${details}`, 'error');
+    } else {
       upload.reset();
-      syncUploadFileUI();
-      setStudioStatus('Published to the archive.', 'ok');
+      setUploadFiles([]);
+      setStudioStatus(`Published ${files.length} ${noun}.`, 'ok');
     }
-  } catch (error) {
-    if (session !== token) return;
-    if (error.status === 401) lockStudio('Session expired. Unlock Studio to continue.');
-    else setStudioStatus(error.message || 'Publishing failed. Try again.', 'error');
   } finally {
-    if (session === token) publishButton.disabled = lockButton.disabled = false;
+    if (uploadBatch === batch) {
+      uploadBatch = undefined;
+      lockButton.disabled = false;
+      syncUploadControls();
+    }
   }
 });
 
