@@ -12,14 +12,29 @@ const photo = await readFile(new URL('../assets/frames/skye-960.webp', import.me
 function fixture() {
   const frames = [];
   const images = new Map();
+  let storedCopy = null;
   let timestamp = 1_700_000_000_000;
   let attempts = 0;
   const store = {
     countAttempt: async () => ++attempts <= 8,
     getSecret: async () => secret,
-    listFrames: async () => ({ frames, next: null }),
+    listFrames: async () => ({ frames: [...frames], next: null }),
     putFrame: async frame => { frames.push(frame); },
     hasFrame: async id => frames.some(frame => frame.id === id),
+    updateFrame: async (id, patch) => {
+      const target = frames.find(frame => frame.id === id);
+      if (!target) return null;
+      Object.assign(target, patch);
+      return { ...target };
+    },
+    deleteFrame: async id => {
+      const idx = frames.findIndex(frame => frame.id === id);
+      if (idx < 0) return false;
+      frames.splice(idx, 1);
+      return true;
+    },
+    getCopy: async () => storedCopy,
+    putCopy: async copy => { storedCopy = { ...copy }; },
     putImage: async (id, size, bytes) => images.set(`${id}/${size}`, bytes),
     readImage: async (id, size) => images.get(`${id}/${size}`),
     deleteImage: async (id, size) => images.delete(`${id}/${size}`)
@@ -141,4 +156,51 @@ test('image variants are retained if archive write status cannot be verified', a
   f.store.putFrame = f.store.hasFrame = async () => { throw new Error('Archive unreachable'); };
   assert.equal((await f.publish(token)).statusCode, 503);
   assert.equal(f.images.size, 2);
+});
+
+test('Studio can update and delete published frames and save copy', async () => {
+  const f = fixture();
+  const { token } = JSON.parse((await f.signIn(password)).body);
+  const { frame } = JSON.parse((await f.publish(token)).body);
+
+  // Copy endpoint
+  assert.equal((await f.send('POST', '/copy', { body: JSON.stringify({ text: 'Hello world.', trigger: 'Hello' }) })).statusCode, 401);
+  const copyRes = await f.send('POST', '/copy', {
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ text: 'Hello world.', trigger: 'Hello' })
+  });
+  assert.equal(copyRes.statusCode, 200);
+  assert.deepEqual(JSON.parse((await f.send('GET', '/frames')).body).copy, { text: 'Hello world.', trigger: 'Hello' });
+
+  // PATCH frame
+  assert.equal((await f.send('PATCH', `/frames/${frame.id}`, { body: JSON.stringify({ title: 'X', location: '', alt: 'Y' }) })).statusCode, 401);
+  assert.equal((await f.send('PATCH', `/frames/${frame.id}`, {
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ title: '', location: '', alt: 'Y' })
+  })).statusCode, 400);
+  const patchRes = await f.send('PATCH', `/frames/${frame.id}`, {
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ title: 'Updated Title', location: 'Highlands', alt: 'Updated description' })
+  });
+  assert.equal(patchRes.statusCode, 200);
+  const patched = JSON.parse(patchRes.body).frame;
+  assert.equal(patched.title, 'Updated Title');
+  assert.equal(patched.location, 'Highlands');
+  assert.equal(patched.alt, 'Updated description');
+
+  // DELETE frame
+  assert.equal((await f.send('DELETE', `/frames/${frame.id}`)).statusCode, 401);
+  const deleteRes = await f.send('DELETE', `/frames/${frame.id}`, {
+    headers: { Authorization: `Bearer ${token}` }
+  });
+  assert.equal(deleteRes.statusCode, 200);
+  assert.equal(f.frames.length, 0);
+  assert.equal(f.images.size, 0);
+  assert.equal((await f.send('DELETE', `/frames/${frame.id}`, {
+    headers: { Authorization: `Bearer ${token}` }
+  })).statusCode, 404);
+  assert.equal((await f.send('PATCH', `/frames/${frame.id}`, {
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ title: 'Ghost', location: '', alt: 'Gone' })
+  })).statusCode, 404);
 });

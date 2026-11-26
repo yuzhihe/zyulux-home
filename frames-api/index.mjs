@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { DynamoDBClient, GetItemCommand, PutItemCommand, QueryCommand, UpdateItemCommand } from '@aws-sdk/client-dynamodb';
+import { DeleteItemCommand, DynamoDBClient, GetItemCommand, PutItemCommand, QueryCommand, UpdateItemCommand } from '@aws-sdk/client-dynamodb';
 import { DeleteObjectCommand, GetObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import { GetSecretValueCommand, SecretsManagerClient } from '@aws-sdk/client-secrets-manager';
 import { createHandler } from './handler.mjs';
@@ -95,6 +95,50 @@ const store = {
       ProjectionExpression: 'pk'
     }));
     return Boolean(Item);
+  },
+
+  async updateFrame(id, { title, location, alt }) {
+    try {
+      const { Attributes } = await db.send(new UpdateItemCommand({
+        TableName,
+        Key: key('frames', id),
+        UpdateExpression: 'SET title = :title, #loc = :location, alt = :alt',
+        ConditionExpression: 'attribute_exists(pk)',
+        ExpressionAttributeNames: { '#loc': 'location' },
+        ExpressionAttributeValues: {
+          ':title': string(title),
+          ':location': string(location),
+          ':alt': string(alt)
+        },
+        ReturnValues: 'ALL_NEW'
+      }));
+      if (!Attributes) return null;
+      return {
+        id: Attributes.sk.S,
+        title: Attributes.title.S,
+        location: Attributes.location.S,
+        alt: Attributes.alt.S,
+        width: Number(Attributes.width.N),
+        height: Number(Attributes.height.N)
+      };
+    } catch (error) {
+      if (error.name === 'ConditionalCheckFailedException') return null;
+      throw error;
+    }
+  },
+
+  async deleteFrame(id) {
+    try {
+      await db.send(new DeleteItemCommand({
+        TableName,
+        Key: key('frames', id),
+        ConditionExpression: 'attribute_exists(pk)'
+      }));
+      return true;
+    } catch (error) {
+      if (error.name === 'ConditionalCheckFailedException') return false;
+      throw error;
+    }
   },
 
   async getCopy() {

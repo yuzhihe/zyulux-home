@@ -53,7 +53,7 @@ Resources:
       CorsConfiguration:
         AllowOrigins:
           - !Ref SiteOrigin
-        AllowMethods: [GET, POST, OPTIONS]
+        AllowMethods: [GET, POST, PATCH, DELETE, OPTIONS]
         AllowHeaders: [Authorization, Content-Type]
         MaxAge: 300
       DefaultRouteSettings:
@@ -84,7 +84,7 @@ Resources:
               Action: [s3:GetObject, s3:PutObject, s3:DeleteObject]
               Resource: !Sub '${Photos.Arn}/frames/*'
             - Effect: Allow
-              Action: [dynamodb:Query, dynamodb:GetItem, dynamodb:PutItem, dynamodb:UpdateItem]
+              Action: [dynamodb:Query, dynamodb:GetItem, dynamodb:PutItem, dynamodb:UpdateItem, dynamodb:DeleteItem]
               Resource: !GetAtt Archive.Arn
             - Effect: Allow
               Action: secretsmanager:GetSecretValue
@@ -102,6 +102,18 @@ Resources:
             ApiId: !Ref Api
             Method: POST
             Path: /frames
+        UpdateFrame:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Method: PATCH
+            Path: /frames/{id}
+        DeleteFrame:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Method: DELETE
+            Path: /frames/{id}
         Copy:
           Type: HttpApi
           Properties:
