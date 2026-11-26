@@ -309,7 +309,7 @@ function releaseCord(event) {
 
   if (wasArmed && studio.showModal) {
     cord.vy = -2.2;
-    openStudio();
+    openStudio(lampHandle);
     wakeCord();
   } else if (wasClick) {
     cord.vy = 5.4;
@@ -1218,7 +1218,7 @@ function bindEggDotEvents(dot) {
 
     if (dotClicks.length >= 3) {
       dotClicks = [];
-      openStudio();
+      openStudio(dot);
     }
   });
 }
@@ -1352,314 +1352,428 @@ window.addEventListener('resize', () => {
   if (state.view === 'preview') positionStack();
 });
 
-// --- 5. Restrained, Password-Protected Studio Dialog (Words & Photograph) ---
+// --- 5. Studio workbench ---
 const signIn = byId('sign-in');
-const upload = byId('upload');
-const publishButton = upload.querySelector('[type=submit]');
+const unlockButton = signIn.querySelector('button');
+const password = byId('studio-password');
 const lockButton = byId('sign-out');
 const studioStatus = byId('studio-status');
-const password = byId('studio-password');
-
+const studioScroll = byId('studio-scroll');
 const studioTabs = byId('studio-tabs');
 const studioWorkspace = byId('studio-workspace');
-const tabCopyBtn = byId('tab-copy');
-const tabFrameBtn = byId('tab-frame');
-const panelCopy = byId('studio-panel-copy');
-const panelFrame = byId('studio-panel-frame');
+const studioConfirm = byId('studio-confirm');
+const confirmButton = byId('studio-confirm-action');
+const studioSections = {
+  copy: { tab: byId('tab-copy'), panel: byId('studio-panel-copy') },
+  frame: { tab: byId('tab-frame'), panel: byId('studio-panel-frame') }
+};
+
 const copyForm = byId('copy-form');
 const copySubmitBtn = copyForm.querySelector('[type=submit]');
 const copyTextInput = byId('copy-text');
 const copyTriggerInput = byId('copy-trigger');
+const copyTriggerHint = byId('copy-trigger-hint');
+const copyPreview = byId('copy-preview');
 const useSelectionBtn = byId('use-selection-btn');
 const copyResetBtn = byId('copy-reset');
 
+const upload = byId('upload');
+const publishButton = upload.querySelector('[type=submit]');
 const uploadImageInput = byId('upload-image');
 const uploadFileDrop = byId('upload-file-drop');
-const uploadFileThumb = byId('upload-file-thumb');
-const uploadFilePreview = byId('upload-file-preview');
-const uploadFileName = byId('upload-file-name');
-const uploadFileHint = byId('upload-file-hint');
 const uploadFileClear = byId('upload-file-clear');
+const uploadSelection = byId('upload-selection');
+const uploadSummary = byId('upload-summary');
 const uploadQueueEl = byId('upload-queue');
 const uploadDetailsEl = byId('upload-details');
 const uploadDetailsHint = byId('upload-details-hint');
-const uploadMetadata = ['title', 'location', 'alt'].map(field => [field, byId(`upload-${field}`)]);
-const studioArchiveEl = byId('studio-archive');
+const uploadMetadata = ['title', 'location', 'alt'].map(field => [field, byId('upload-' + field)]);
+const uploadStop = byId('upload-stop');
+const uploadProgress = byId('upload-progress');
+const uploadProgressText = byId('upload-progress-text');
+const uploadMeter = byId('upload-meter');
+
+const studioArchiveTitle = byId('studio-archive-title');
 const studioArchiveCount = byId('studio-archive-count');
 const studioArchiveEmpty = byId('studio-archive-empty');
 const studioArchiveList = byId('studio-archive-list');
+const studioArchiveRetry = byId('studio-archive-retry');
+const archiveDate = new Intl.DateTimeFormat('en', { dateStyle: 'medium', timeZone: 'UTC' });
 
 let activeStudioTab = 'copy';
+let studioOpener;
 let token = '';
 let sessionTimer;
+let sessionExpired = false;
+let resumeStudioDrafts = false;
 let signInRequest;
+let studioBusy = false;
+let confirmStudioAction;
 let uploadFiles = [];
 let uploadBatch;
-let previewObjectUrl = '';
-let editingFrameId = null;
-let confirmingDeleteId = null;
-let busyFrameId = null;
+let archiveState = apiBase ? 'loading' : 'ready';
+let editingFrame;
+const studioMessages = {};
 
-function setStudioStatus(message = '', tone = 'neutral') {
-  studioStatus.textContent = message;
-  studioStatus.dataset.tone = tone;
+function updateStudioStatus() {
+  const status = studioMessages[token ? activeStudioTab : 'unlock'];
+  const message = status?.message || '';
+  if (studioStatus.textContent !== message) studioStatus.textContent = message;
+  studioStatus.dataset.tone = status?.tone || 'neutral';
+}
+
+function setStudioStatus(message = '', tone = 'neutral', section = token ? activeStudioTab : 'unlock') {
+  studioMessages[section] = { message, tone };
+  updateStudioStatus();
+}
+
+function setStudioTab(section) {
+  if (section !== activeStudioTab) studioScroll.scrollTop = 0;
+  activeStudioTab = section;
+  for (const [name, { tab, panel }] of Object.entries(studioSections)) {
+    const active = name === section;
+    tab.setAttribute('aria-selected', String(active));
+    tab.tabIndex = active ? 0 : -1;
+    panel.hidden = !active;
+  }
+  updateStudioStatus();
+}
+
+const studioTabNames = Object.keys(studioSections);
+for (const name of studioTabNames) {
+  studioSections[name].tab.addEventListener('click', () => setStudioTab(name));
+}
+studioTabs.addEventListener('keydown', event => {
+  if (event.target.getAttribute('role') !== 'tab') return;
+  const last = studioTabNames.length - 1;
+  let index = studioTabNames.indexOf(activeStudioTab);
+  if (event.key === 'ArrowRight') index = index === last ? 0 : index + 1;
+  else if (event.key === 'ArrowLeft') index = index === 0 ? last : index - 1;
+  else if (event.key === 'Home') index = 0;
+  else if (event.key === 'End') index = last;
+  else return;
+  event.preventDefault();
+  setStudioTab(studioTabNames[index]);
+  studioSections[activeStudioTab].tab.focus();
+});
+
+function askStudioConfirmation(title, message, actionLabel, action) {
+  byId('studio-confirm-title').textContent = title;
+  byId('studio-confirm-message').textContent = message;
+  confirmButton.textContent = actionLabel;
+  confirmStudioAction = action;
+  studioConfirm.showModal();
+}
+
+studioConfirm.addEventListener('submit', event => {
+  event.preventDefault();
+  const action = confirmStudioAction;
+  studioConfirm.close();
+  confirmStudioAction = undefined;
+  if (event.submitter === confirmButton) action?.();
+});
+studioConfirm.addEventListener('cancel', () => { confirmStudioAction = undefined; });
+
+function studioElement(tag, className, text) {
+  const element = document.createElement(tag);
+  if (className) element.className = className;
+  if (text) element.textContent = text;
+  return element;
+}
+
+function studioRowButton(text, label, action) {
+  const button = studioElement('button', 'studio-secondary', text);
+  button.type = 'button';
+  button.disabled = studioBusy;
+  if (label) {
+    button.setAttribute('aria-label', label);
+    button.title = label;
+  }
+  button.addEventListener('click', action);
+  return button;
+}
+
+function studioPhotoRow(source, title, details, actions) {
+  const thumb = studioElement('span', 'studio-list__thumb');
+  if (source) {
+    const image = document.createElement('img');
+    image.alt = '';
+    image.loading = 'lazy';
+    image.decoding = 'async';
+    image.addEventListener('error', () => image.remove(), { once: true });
+    image.src = source;
+    thumb.append(image);
+  }
+  const info = document.createElement('div');
+  const heading = studioElement('strong', 'studio-list__title', title);
+  heading.title = title;
+  info.append(heading);
+  for (const { text, tone } of details) {
+    if (!text) continue;
+    const detail = studioElement('span', 'studio-list__detail', text);
+    detail.title = text;
+    if (tone) detail.dataset.tone = tone;
+    info.append(detail);
+  }
+  const controls = studioElement('div', 'studio-list__actions');
+  controls.append(...actions);
+  const row = studioElement('div', 'studio-list__row');
+  row.append(thumb, info, controls);
+  const item = document.createElement('li');
+  item.append(row);
+  return item;
 }
 
 function formatFileBytes(bytes) {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+  if (bytes < 1024) return bytes + ' B';
+  if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(0) + ' KB';
+  return (bytes / (1024 * 1024)).toFixed(2) + ' MB';
+}
+
+function photographCount(count) {
+  return count + (count === 1 ? ' photograph' : ' photographs');
 }
 
 function syncUploadControls() {
-  const busy = Boolean(uploadBatch);
+  const busy = studioBusy;
   uploadImageInput.disabled = uploadFileClear.disabled = busy;
   for (const [, input] of uploadMetadata) input.disabled = busy;
-  if (uploadQueueEl) uploadQueueEl.inert = busy;
+  for (const button of uploadQueueEl.querySelectorAll('button')) button.disabled = busy;
   publishButton.disabled = !apiBase || busy || !uploadFiles.length;
-  tabCopyBtn.disabled = busy;
-  studioArchiveList.inert = busy;
+  publishButton.textContent = uploadBatch ? 'Publishing…'
+    : uploadFiles.length > 1 ? 'Publish ' + photographCount(uploadFiles.length) : 'Publish photograph';
+  uploadProgress.hidden = !uploadBatch;
+  uploadStop.hidden = !uploadBatch || uploadBatch.total < 2;
+  uploadStop.disabled = Boolean(uploadBatch?.stop);
+  uploadStop.textContent = uploadBatch?.stop ? 'Stopping…' : 'Stop after current';
   if (busy) uploadFileDrop.classList.remove('is-dragover');
 }
 
 function renderUploadQueue() {
-  if (!uploadQueueEl) return;
-  uploadQueueEl.hidden = uploadFiles.length < 2;
-  uploadQueueEl.innerHTML = '';
-  if (uploadFiles.length < 2) return;
-  uploadFiles.forEach((file, idx) => {
-    const li = document.createElement('li');
-    li.className = 'studio-queue__item';
-
-    const name = document.createElement('span');
-    name.className = 'studio-queue__name';
-    name.textContent = file.name;
-
-    const size = document.createElement('span');
-    size.className = 'studio-queue__size';
-    size.textContent = formatFileBytes(file.size);
-
-    const removeBtn = document.createElement('button');
-    removeBtn.type = 'button';
-    removeBtn.className = 'studio-queue__remove';
-    removeBtn.setAttribute('aria-label', `Remove ${file.name}`);
-    removeBtn.textContent = '×';
-    removeBtn.addEventListener('click', () => {
-      const next = uploadFiles.filter((_, i) => i !== idx);
-      setUploadFiles(next);
-    });
-
-    li.append(name, size, removeBtn);
-    uploadQueueEl.append(li);
-  });
-}
-
-function syncUploadFileUI() {
-  if (previewObjectUrl) {
-    URL.revokeObjectURL(previewObjectUrl);
-    previewObjectUrl = '';
-  }
-  const [file] = uploadFiles;
   const count = uploadFiles.length;
-  uploadFileClear.hidden = !count;
+  uploadSelection.hidden = !count;
+  const bytes = uploadFiles.reduce((sum, entry) => sum + entry.file.size, 0);
+  uploadSummary.textContent = count + ' queued · ' + formatFileBytes(bytes);
   uploadDetailsHint.hidden = count < 2;
-  publishButton.textContent = count > 1 ? `Publish ${count} photographs` : 'Publish photograph';
-  renderUploadQueue();
+  uploadQueueEl.replaceChildren(...uploadFiles.map((entry, index) => {
+    const { file, url, error, status } = entry;
+    const remove = studioRowButton('Remove', 'Remove ' + file.name, () => {
+      removeUploadEntry(entry);
+      renderUploadQueue();
+      (uploadQueueEl.children[Math.min(index, uploadFiles.length - 1)]?.querySelector('button') || uploadImageInput).focus();
+    setStudioStatus(uploadFiles.length ? photographCount(uploadFiles.length) + ' queued.' : 'Queue is empty.', 'neutral', 'frame');
+    });
+    return studioPhotoRow(url, file.name, [
+      { text: formatFileBytes(file.size) },
+      { text: error || status, tone: error ? 'error' : '' }
+    ], [remove]);
+  }));
   syncUploadControls();
-  if (!file) {
-    uploadFileThumb.hidden = true;
-    uploadFilePreview.removeAttribute('src');
-    uploadFileName.textContent = 'Select or drop photographs';
-    uploadFileHint.textContent = 'JPEG, PNG, WebP or AVIF · up to 4 MB each';
-    return;
-  }
-  previewObjectUrl = URL.createObjectURL(file);
-  uploadFilePreview.src = previewObjectUrl;
-  uploadFileThumb.hidden = false;
-  uploadFileName.textContent = count === 1 ? file.name : `${count} photographs ready`;
-  const bytes = uploadFiles.reduce((total, selected) => total + selected.size, 0);
-  uploadFileHint.textContent = count === 1 ? formatFileBytes(bytes) : `${formatFileBytes(bytes)} total`;
 }
 
-function setUploadFiles(files) {
-  uploadFiles = Array.from(files);
-  uploadImageInput.value = '';
-  syncUploadFileUI();
+function removeUploadEntry(entry) {
+  if (entry.url) URL.revokeObjectURL(entry.url);
+  uploadFiles = uploadFiles.filter(item => item !== entry);
+}
+
+function clearUploadQueue() {
+  for (const { url } of uploadFiles) if (url) URL.revokeObjectURL(url);
+  uploadFiles = [];
+  renderUploadQueue();
+}
+
+function addUploadFiles(files) {
+  if (studioBusy) return;
+  let unsupported = 0;
+  let duplicates = 0;
+  for (const file of files) {
+    const { name, size, lastModified } = file;
+    if (!size || !(/\.(jpe?g|png|webp|avif|heic|heif)$/i.test(name) ||
+      /^image\/(jpeg|png|webp|avif|heic|heif)$/.test(file.type))) {
+      unsupported++;
+      continue;
+    }
+    if (uploadFiles.some(({ file: queued }) => queued.name === name &&
+      queued.size === size && queued.lastModified === lastModified)) {
+      duplicates++;
+      continue;
+    }
+    uploadFiles.push({ file, url: URL.createObjectURL(file) });
+  }
+  renderUploadQueue();
+  const feedback = [uploadFiles.length ? photographCount(uploadFiles.length) + ' queued.' : 'Queue is empty.'];
+  if (duplicates) feedback.push(photographCount(duplicates) + ' already queued.');
+  if (unsupported) feedback.push(unsupported + ' skipped. Choose a supported, non-empty image.');
+  setStudioStatus(feedback.join(' '), unsupported ? 'error' : 'neutral', 'frame');
 }
 
 uploadImageInput.addEventListener('change', () => {
-  if (uploadImageInput.files.length) setUploadFiles(uploadImageInput.files);
+  addUploadFiles(uploadImageInput.files);
+  uploadImageInput.value = '';
 });
-uploadFileClear.addEventListener('click', () => setUploadFiles([]));
-uploadFilePreview.addEventListener('error', () => { uploadFileThumb.hidden = true; });
+uploadFileClear.addEventListener('click', () => {
+  clearUploadQueue();
+  uploadImageInput.focus();
+  setStudioStatus('Queue cleared.', 'neutral', 'frame');
+});
+
 uploadFileDrop.addEventListener('dragover', event => {
+  if (!Array.from(event.dataTransfer.types).includes('Files')) return;
   event.preventDefault();
-  if (!uploadBatch) uploadFileDrop.classList.add('is-dragover');
+  event.dataTransfer.dropEffect = studioBusy ? 'none' : 'copy';
+  if (!studioBusy) uploadFileDrop.classList.add('is-dragover');
 });
-uploadFileDrop.addEventListener('dragleave', () => uploadFileDrop.classList.remove('is-dragover'));
-uploadFileDrop.addEventListener('drop', event => {
+uploadFileDrop.addEventListener('dragleave', event => {
+  if (!uploadFileDrop.contains(event.relatedTarget)) uploadFileDrop.classList.remove('is-dragover');
+});
+studioSections.frame.panel.addEventListener('dragover', event => {
+  if (Array.from(event.dataTransfer.types).includes('Files')) event.preventDefault();
+});
+studioSections.frame.panel.addEventListener('drop', event => {
+  if (!event.dataTransfer.files.length) return;
   event.preventDefault();
   uploadFileDrop.classList.remove('is-dragover');
-  const files = event.dataTransfer?.files;
-  if (!uploadBatch && files?.length) setUploadFiles(files);
+  if (uploadFileDrop.contains(event.target)) addUploadFiles(event.dataTransfer.files);
 });
 
-function autoSizeCopyTextarea() {
-  if (!copyTextInput) return;
-  copyTextInput.style.height = 'auto';
-  const nextHeight = Math.max(148, copyTextInput.scrollHeight + 4);
-  copyTextInput.style.height = `${nextHeight}px`;
-}
-
-copyTextInput.addEventListener('input', () => {
-  autoSizeCopyTextarea();
-  if (studioStatus.dataset.tone === 'error') setStudioStatus('');
-});
-copyTriggerInput.addEventListener('input', () => {
-  if (studioStatus.dataset.tone === 'error') setStudioStatus('');
-});
-
-function setStudioTab(tab, { clearStatus = true } = {}) {
-  activeStudioTab = tab;
-  const isCopy = tab === 'copy';
-  tabCopyBtn.setAttribute('aria-selected', String(isCopy));
-  tabFrameBtn.setAttribute('aria-selected', String(!isCopy));
-  panelCopy.hidden = !isCopy;
-  panelFrame.hidden = isCopy;
-  if (clearStatus) setStudioStatus('');
-
-  if (isCopy) {
-    requestAnimationFrame(autoSizeCopyTextarea);
-  } else {
-    renderStudioArchive();
-    if (!apiBase) {
-      setStudioStatus('Local preview mode — connect FRAMES_API_URL to publish online.');
-    }
-    syncUploadControls();
-  }
-}
-
-tabCopyBtn.addEventListener('click', () => setStudioTab('copy'));
-tabFrameBtn.addEventListener('click', () => setStudioTab('frame'));
-
-function unlockStudioUI({ fresh = false } = {}) {
-  signIn.hidden = true;
-  studioTabs.hidden = false;
-  studioWorkspace.hidden = false;
-  lockButton.hidden = false;
-  if (fresh) {
-    copyTextInput.value = activeCopy.text;
-    copyTriggerInput.value = activeCopy.trigger;
-    setStudioTab('copy');
-  } else {
-    setStudioTab(activeStudioTab, { clearStatus: false });
-  }
-  requestAnimationFrame(() => {
-    if (activeStudioTab === 'copy') {
-      autoSizeCopyTextarea();
-      if (fresh) copyTextInput.focus();
-    }
-  });
+function selectedTrigger() {
+  const selected = copyTextInput.value.slice(copyTextInput.selectionStart, copyTextInput.selectionEnd)
+    .trim().replace(/[.。,，;；!！?？]+$/, '');
+  return selected.length <= 120 && !selected.includes('\n') ? selected : '';
 }
 
 function syncSelectionButtonState() {
-  const start = copyTextInput.selectionStart ?? 0;
-  const end = copyTextInput.selectionEnd ?? 0;
-  const selected = copyTextInput.value.slice(start, end).trim();
-  useSelectionBtn.classList.toggle('is-ready', Boolean(selected && !selected.includes('\n')));
+  useSelectionBtn.disabled = studioBusy || !selectedTrigger();
 }
 
-copyTextInput.addEventListener('select', syncSelectionButtonState);
-copyTextInput.addEventListener('keyup', syncSelectionButtonState);
-copyTextInput.addEventListener('mouseup', syncSelectionButtonState);
+function getWordsDraft() {
+  return normalizeCopyTrigger(copyTextInput.value, copyTriggerInput.value);
+}
 
-useSelectionBtn.addEventListener('click', () => {
-  const start = copyTextInput.selectionStart ?? 0;
-  const end = copyTextInput.selectionEnd ?? 0;
-  const selected = copyTextInput.value.slice(start, end).trim().replace(/[.。,，;；!！?？]+$/, '');
-  if (!selected || selected.includes('\n')) {
-    setStudioStatus('Highlight a word or phrase inside the lines first.', 'error');
-    return;
+function sameLines(a, b) {
+  return a.text === b.text && a.trigger === b.trigger;
+}
+
+function syncWords() {
+  const draft = getWordsDraft();
+  const { text, trigger } = draft;
+  const match = trigger && text.includes(trigger) && !trigger.includes('\n') ? text.indexOf(trigger) : -1;
+  copyTriggerInput.setAttribute('aria-invalid', String(Boolean(trigger && match < 0)));
+  copyTriggerHint.dataset.tone = match >= 0 ? 'ok' : trigger ? 'error' : '';
+  const hint = match >= 0 ? 'The highlighted phrase opens the album.'
+    : trigger ? 'Use a phrase that appears exactly as written in the lines.'
+      : 'Use a phrase from a single line to open the album.';
+  if (copyTriggerHint.textContent !== hint) copyTriggerHint.textContent = hint;
+  copyPreview.replaceChildren();
+  if (match >= 0) {
+    copyPreview.append(text.slice(0, match), studioElement('mark', '', trigger), text.slice(match + trigger.length));
+  } else {
+    copyPreview.textContent = text || 'Your lines will appear here.';
   }
-  copyTriggerInput.value = selected;
-  useSelectionBtn.classList.remove('is-ready');
-  setStudioStatus(`Trigger set to “${selected}”.`, 'ok');
+  copySubmitBtn.disabled = studioBusy || match < 0 || sameLines(draft, activeCopy);
+  copyResetBtn.disabled = studioBusy ||
+    (sameLines(draft, DEFAULT_COPY) && sameLines(activeCopy, DEFAULT_COPY));
+  syncSelectionButtonState();
+}
+
+function loadWordsDraft(copy) {
+  copyTextInput.value = copy.text;
+  copyTriggerInput.value = copy.trigger;
+  copyTextInput.setSelectionRange(0, 0);
+  syncWords();
+}
+
+for (const input of [copyTextInput, copyTriggerInput]) {
+  input.addEventListener('input', () => {
+    setStudioStatus('', 'neutral', 'copy');
+    syncWords();
+  });
+}
+for (const event of ['select', 'selectionchange', 'keyup', 'mouseup']) {
+  copyTextInput.addEventListener(event, syncSelectionButtonState);
+}
+useSelectionBtn.addEventListener('click', () => {
+  const phrase = selectedTrigger();
+  if (!phrase) return;
+  copyTriggerInput.value = phrase;
+  copyTriggerInput.focus();
+  setStudioStatus('', 'neutral', 'copy');
+  syncWords();
 });
 
-async function persistCopy(rawCopy, { savingMessage, successMessage, removeLocalOnSuccess = false }) {
-  const session = token;
-  if (!session) {
-    lockStudio('Unlock Studio with your password first.');
-    return false;
+function syncStudioControls() {
+  const busy = studioBusy;
+  lockButton.disabled = copyTextInput.disabled = copyTriggerInput.disabled = busy;
+  studioArchiveRetry.disabled = busy || archiveState === 'loading';
+  for (const control of studioArchiveList.querySelectorAll('button, input, textarea')) {
+    control.disabled = busy;
   }
-  const normalized = normalizeCopyTrigger(rawCopy.text, rawCopy.trigger);
-  if (!normalized.text || !normalized.trigger || !normalized.text.includes(normalized.trigger)) {
-    setStudioStatus('The album trigger phrase must appear inside the lines above.', 'error');
-    return false;
-  }
+  syncWords();
+  syncUploadControls();
+}
 
-  copySubmitBtn.disabled = copyResetBtn.disabled = lockButton.disabled = true;
-  setStudioStatus(savingMessage);
+function beginStudioOperation(focusTarget) {
+  studioBusy = true;
+  if (studio.open && focusTarget) focusTarget.focus({ preventScroll: true });
+  syncStudioControls();
+}
+
+function endStudioOperation() {
+  studioBusy = false;
+  syncStudioControls();
+  if (sessionExpired) lockStudio('Session expired. Unlock Studio to continue.', { preserveDrafts: true });
+}
+
+function studioRequestError(error, fallback) {
+  return error.status || error.name === 'TimeoutError' ? error.message : fallback;
+}
+
+async function persistCopy(copy, restoringDefaults = false) {
+  if (!token || studioBusy) return;
+  const session = token;
+  beginStudioOperation(studioSections.copy.panel);
+  setStudioStatus(restoringDefaults ? 'Restoring defaults…' : 'Saving lines…', 'neutral', 'copy');
   try {
-    let saved = normalized;
+    let saved = copy;
     if (apiBase && session !== 'local-preview') {
       const response = await request('/copy', {
         method: 'POST',
         headers: {
-          Authorization: `Bearer ${session}`,
+          Authorization: 'Bearer ' + session,
           'Content-Type': 'application/json'
         },
-        body: JSON.stringify(normalized)
+        body: JSON.stringify(copy)
       });
-      if (session !== token) return false;
       if (response?.copy?.text && response?.copy?.trigger) {
         saved = normalizeCopyTrigger(response.copy.text, response.copy.trigger);
       }
     }
 
-    copyTextInput.value = saved.text;
-    copyTriggerInput.value = saved.trigger;
-    autoSizeCopyTextarea();
     renderIntroCopy(saved);
+    loadWordsDraft(saved);
     try {
-      if (removeLocalOnSuccess) {
-        localStorage.removeItem(COPY_STORAGE_KEY);
-      } else {
-        localStorage.setItem(COPY_STORAGE_KEY, JSON.stringify(saved));
-      }
+      if (restoringDefaults) localStorage.removeItem(COPY_STORAGE_KEY);
+      else localStorage.setItem(COPY_STORAGE_KEY, JSON.stringify(saved));
     } catch {}
-    setStudioStatus(successMessage, 'ok');
-    return true;
+    setStudioStatus(restoringDefaults ? 'Default lines restored.' : 'Lines saved.', 'ok', 'copy');
   } catch (error) {
-    if (session !== token) return false;
-    if (error.status === 401) {
-      lockStudio('Session expired. Unlock Studio to continue.');
-    } else {
-      setStudioStatus(error.message || 'Could not update lines. Try again.', 'error');
-    }
-    return false;
+    if (error.status === 401) sessionExpired = true;
+    else setStudioStatus(studioRequestError(error, 'Could not save the lines. Check your connection and try again.'), 'error', 'copy');
   } finally {
-    if (session === token) {
-      copySubmitBtn.disabled = copyResetBtn.disabled = lockButton.disabled = false;
-    }
+    endStudioOperation();
+    if (document.activeElement === studioSections.copy.panel) copyTextInput.focus({ preventScroll: true });
   }
 }
 
-copyForm.addEventListener('submit', async event => {
+copyForm.addEventListener('submit', event => {
   event.preventDefault();
-  await persistCopy(
-    { text: copyTextInput.value, trigger: copyTriggerInput.value },
-    { savingMessage: 'Saving lines…', successMessage: 'Lines updated.' }
-  );
+  if (!copySubmitBtn.disabled) persistCopy(getWordsDraft());
 });
 
-copyResetBtn.addEventListener('click', async () => {
-  if (!token) return;
-  await persistCopy(DEFAULT_COPY, {
-    savingMessage: 'Restoring default lines…',
-    successMessage: 'Restored default lines.',
-    removeLocalOnSuccess: true
-  });
+copyResetBtn.addEventListener('click', () => {
+  askStudioConfirmation('Restore default lines?',
+    'This replaces the gallery lines and album trigger phrase with the original text. Any unsaved edits will be lost.',
+    'Restore defaults', () => persistCopy(DEFAULT_COPY, true));
 });
 
 function toGalleryEntry(frame) {
@@ -1681,187 +1795,141 @@ function toGalleryEntry(frame) {
   };
 }
 
-function renderStudioArchive() {
-  if (!studioArchiveEl || !studioArchiveList || !studioArchiveCount) return;
-  studioArchiveCount.textContent = `${archivePhotos.length}`;
-  if (studioArchiveEmpty) studioArchiveEmpty.hidden = archivePhotos.length > 0;
-  studioArchiveList.innerHTML = '';
-
-  archivePhotos.forEach(photo => {
-    const li = document.createElement('li');
-    li.className = 'studio-archive__item';
-
-    const row = document.createElement('div');
-    row.className = 'studio-archive__row';
-
-    const thumb = document.createElement('span');
-    thumb.className = 'studio-archive__thumb';
-    const img = document.createElement('img');
-    img.src = photo.previewSrc;
-    img.alt = '';
-    img.decoding = 'async';
-    thumb.append(img);
-
-    const info = document.createElement('div');
-    info.className = 'studio-archive__info';
-    const titleEl = document.createElement('span');
-    titleEl.className = 'studio-archive__title';
-    titleEl.textContent = photo.title || 'Untitled';
-    info.append(titleEl);
-    if (photo.location) {
-      const locEl = document.createElement('span');
-      locEl.className = 'studio-archive__location';
-      locEl.textContent = photo.location;
-      info.append(locEl);
-    }
-
-    const actions = document.createElement('div');
-    actions.className = 'studio-archive__actions';
-    const isBusy = busyFrameId === photo.id;
-
-    if (confirmingDeleteId === photo.id) {
-      const confirmBtn = document.createElement('button');
-      confirmBtn.type = 'button';
-      confirmBtn.className = 'studio-secondary studio-archive__danger';
-      confirmBtn.textContent = isBusy ? 'Deleting…' : 'Confirm delete';
-      confirmBtn.disabled = isBusy;
-      confirmBtn.addEventListener('click', () => handleDeleteFrame(photo.id));
-
-      const cancelBtn = document.createElement('button');
-      cancelBtn.type = 'button';
-      cancelBtn.className = 'studio-secondary';
-      cancelBtn.textContent = 'Cancel';
-      cancelBtn.disabled = isBusy;
-      cancelBtn.addEventListener('click', () => {
-        confirmingDeleteId = null;
-        renderStudioArchive();
-      });
-      actions.append(confirmBtn, cancelBtn);
-    } else {
-      const editBtn = document.createElement('button');
-      editBtn.type = 'button';
-      editBtn.className = 'studio-secondary';
-      editBtn.textContent = editingFrameId === photo.id ? 'Close' : 'Edit';
-      editBtn.disabled = isBusy;
-      editBtn.addEventListener('click', () => {
-        confirmingDeleteId = null;
-        editingFrameId = editingFrameId === photo.id ? null : photo.id;
-        renderStudioArchive();
-      });
-
-      const delBtn = document.createElement('button');
-      delBtn.type = 'button';
-      delBtn.className = 'studio-secondary';
-      delBtn.textContent = 'Delete';
-      delBtn.disabled = isBusy;
-      delBtn.addEventListener('click', () => {
-        editingFrameId = null;
-        confirmingDeleteId = photo.id;
-        renderStudioArchive();
-      });
-      actions.append(editBtn, delBtn);
-    }
-
-    row.append(thumb, info, actions);
-    li.append(row);
-
-    if (editingFrameId === photo.id) {
-      const form = document.createElement('form');
-      form.className = 'studio-archive__editor';
-
-      const fieldRow = document.createElement('div');
-      fieldRow.className = 'studio-field-row';
-
-      const titleField = document.createElement('div');
-      titleField.className = 'studio-field';
-      const titleLabel = document.createElement('label');
-      titleLabel.textContent = 'Title';
-      const titleInput = document.createElement('input');
-      titleInput.type = 'text';
-      titleInput.maxLength = 100;
-      titleInput.value = photo.title;
-      titleField.append(titleLabel, titleInput);
-
-      const locField = document.createElement('div');
-      locField.className = 'studio-field';
-      const locLabel = document.createElement('label');
-      locLabel.textContent = 'Location';
-      const locInput = document.createElement('input');
-      locInput.type = 'text';
-      locInput.maxLength = 100;
-      locInput.value = photo.location;
-      locField.append(locLabel, locInput);
-
-      fieldRow.append(titleField, locField);
-
-      const altField = document.createElement('div');
-      altField.className = 'studio-field';
-      const altLabel = document.createElement('label');
-      altLabel.textContent = 'Caption & description';
-      const altInput = document.createElement('textarea');
-      altInput.className = 'studio-textarea--compact';
-      altInput.rows = 2;
-      altInput.maxLength = 240;
-      altInput.value = photo.alt;
-      altField.append(altLabel, altInput);
-
-      const editorActions = document.createElement('div');
-      editorActions.className = 'studio-actions';
-      const saveBtn = document.createElement('button');
-      saveBtn.type = 'submit';
-      saveBtn.className = 'studio-submit';
-      saveBtn.textContent = isBusy ? 'Saving…' : 'Save changes';
-      saveBtn.disabled = isBusy;
-
-      const cancelBtn = document.createElement('button');
-      cancelBtn.type = 'button';
-      cancelBtn.className = 'studio-secondary';
-      cancelBtn.textContent = 'Cancel';
-      cancelBtn.disabled = isBusy;
-      cancelBtn.addEventListener('click', () => {
-        editingFrameId = null;
-        renderStudioArchive();
-      });
-
-      editorActions.append(saveBtn, cancelBtn);
-      form.append(fieldRow, altField, editorActions);
-
-      form.addEventListener('submit', async event => {
-        event.preventDefault();
-        await handleUpdateFrame(photo.id, {
-          title: titleInput.value.trim(),
-          location: locInput.value.trim(),
-          alt: altInput.value.trim()
-        });
-      });
-
-      li.append(form);
-    }
-
-    studioArchiveList.append(li);
-  });
+function frameDate(id) {
+  const stamp = /^\d{13}(?=-)/.exec(id);
+  return stamp ? archiveDate.format(Number(stamp[0])) : '';
 }
 
-async function handleUpdateFrame(id, payload) {
-  const session = token;
-  if (!session || !apiBase || session === 'local-preview') return;
-  busyFrameId = id;
+function renderStudioArchive() {
+  const count = archivePhotos.length;
+  studioArchiveCount.textContent = archiveState === 'ready' || count ? String(count) : '';
+  studioArchiveRetry.hidden = archiveState !== 'error';
+  const emptyMessage = {
+    loading: 'Loading published photographs…',
+    ready: count ? '' : 'Published photographs will appear here.',
+    error: 'Could not load the archive. Check your connection and retry.'
+  }[archiveState];
+  studioArchiveEmpty.hidden = !emptyMessage;
+  studioArchiveEmpty.textContent = emptyMessage;
+  studioArchiveEmpty.dataset.tone = archiveState === 'error' ? 'error' : '';
+
+  const focus = document.activeElement;
+  const focusedRow = focus?.closest('#studio-archive-list > li');
+  const focusAction = focus?.dataset.archiveAction;
+  studioArchiveList.replaceChildren(...archivePhotos.map(photo => {
+    const title = photo.title || 'Untitled photograph';
+    const details = [
+      { text: photo.location },
+      { text: [frameDate(photo.id), photo.width && photo.height ? photo.width + ' × ' + photo.height + ' px' : ''].filter(Boolean).join(' · ') }
+    ];
+    const expanded = editingFrame?.id === photo.id;
+    const edit = studioRowButton('Edit', 'Edit ' + title, () => toggleFrameEditor(photo));
+    edit.dataset.archiveAction = 'edit';
+    edit.setAttribute('aria-expanded', String(expanded));
+    const remove = studioRowButton('Delete', 'Delete ' + title, () => {
+      askStudioConfirmation('Delete photograph?',
+        '“' + title + '” will be permanently removed from the published archive.',
+        'Delete photograph', () => deleteStudioFrame(photo.id));
+    });
+    remove.dataset.archiveAction = 'delete';
+    const item = studioPhotoRow(photo.previewSrc, title, details, [edit, remove]);
+    item.dataset.frameId = photo.id;
+    if (expanded) item.append(editingFrame.form);
+    return item;
+  }));
+  if (focusedRow && !studioBusy) {
+    if (editingFrame?.form.contains(focus)) focus.focus({ preventScroll: true });
+    else focusArchiveAction(focusedRow.dataset.frameId, focusAction);
+  }
+}
+
+function focusArchiveAction(id, action = 'edit') {
+  const row = Array.from(studioArchiveList.children).find(item => item.dataset.frameId === id);
+  const match = Array.from(row?.querySelectorAll('button') || []).find(button => button.dataset.archiveAction === action);
+  (match || studioArchiveTitle).focus({ preventScroll: true });
+}
+
+function archiveEditorField(field, label, value, maxLength) {
+  const container = studioElement('div', 'studio-field');
+  const labelElement = studioElement('label', '', label);
+  const input = document.createElement(field === 'alt' ? 'textarea' : 'input');
+  input.id = 'edit-frame-' + field;
+  input.name = field;
+  input.maxLength = maxLength;
+  input.value = value;
+  if (field === 'alt') {
+    input.rows = 2;
+    input.className = 'studio-textarea--compact';
+  } else {
+    input.type = 'text';
+  }
+  labelElement.htmlFor = input.id;
+  container.append(labelElement, input);
+  return container;
+}
+
+function showFrameEditor(photo) {
+  const form = studioElement('form', 'studio-archive__editor');
+  const row = studioElement('div', 'studio-field-row');
+  row.append(archiveEditorField('title', 'Title', photo.title, 100),
+    archiveEditorField('location', 'Location', photo.location, 100));
+  const actions = studioElement('div', 'studio-actions');
+  const save = studioElement('button', 'studio-submit', 'Save details');
+  save.type = 'submit';
+  const cancel = studioRowButton('Cancel', '', () => closeFrameEditor(photo.id));
+  actions.append(save, cancel);
+  form.append(row, archiveEditorField('alt', 'Caption', photo.alt, 240), actions);
+  form.addEventListener('submit', event => {
+    event.preventDefault();
+    const fields = Array.from(new FormData(form), ([name, value]) => [name, value.trim()]);
+    saveStudioFrame(photo.id, Object.fromEntries(fields));
+  });
+  editingFrame = { id: photo.id, form };
   renderStudioArchive();
-  setStudioStatus('Saving photograph details…');
+  form.elements.title.focus();
+}
+
+function closeFrameEditor(id) {
+  editingFrame = undefined;
+  renderStudioArchive();
+  focusArchiveAction(id);
+}
+
+function toggleFrameEditor(photo) {
+  if (editingFrame?.id === photo.id) {
+    closeFrameEditor(photo.id);
+    return;
+  }
+  if (editingFrame) {
+    const saved = archivePhotos.find(item => item.id === editingFrame.id);
+    const dirty = saved && Array.from(new FormData(editingFrame.form))
+      .some(([name, value]) => value.trim() !== saved[name]);
+    if (dirty) {
+      askStudioConfirmation('Discard unsaved details?',
+        'Opening another photograph will discard the current edits.', 'Discard edits', () => showFrameEditor(photo));
+      return;
+    }
+  }
+  showFrameEditor(photo);
+}
+
+async function saveStudioFrame(id, payload) {
+  if (!token || !apiBase || studioBusy) return;
+  beginStudioOperation(studioArchiveTitle);
+  setStudioStatus('Saving photograph details…', 'neutral', 'frame');
   try {
-    const { frame } = await request(`/frames/${encodeURIComponent(id)}`, {
+    const { frame } = await request('/frames/' + encodeURIComponent(id), {
       method: 'PATCH',
       headers: {
-        Authorization: `Bearer ${session}`,
+        Authorization: 'Bearer ' + token,
         'Content-Type': 'application/json'
       },
       body: JSON.stringify(payload)
     });
-    if (session !== token) return;
     const updated = toGalleryEntry(frame);
-    const idx = archivePhotos.findIndex(p => p.id === id);
-    if (idx >= 0) {
-      archivePhotos[idx] = updated;
+    const index = archivePhotos.findIndex(photo => photo.id === id);
+    if (index >= 0) {
+      archivePhotos[index] = updated;
       loadingArchiveChanges?.add(id);
       renderStackDOM();
       renderGalleryStageDOM();
@@ -1871,46 +1939,47 @@ async function handleUpdateFrame(id, payload) {
         detailPreviewImg.alt = updated.alt;
       }
     }
-    editingFrameId = null;
-    setStudioStatus('Photograph updated.', 'ok');
+    editingFrame = undefined;
+    renderStudioArchive();
+    setStudioStatus('Photograph details saved.', 'ok', 'frame');
   } catch (error) {
-    if (session !== token) return;
-    if (error.status === 401) lockStudio('Session expired. Unlock Studio to continue.');
-    else setStudioStatus(error.message || 'Could not update photograph. Try again.', 'error');
+    if (error.status === 401) sessionExpired = true;
+    else setStudioStatus(studioRequestError(error, 'Could not save the photograph details. Check your connection and try again.'), 'error', 'frame');
   } finally {
-    busyFrameId = null;
-    if (session === token) renderStudioArchive();
+    endStudioOperation();
+    if (document.activeElement === studioArchiveTitle) {
+      if (editingFrame?.id === id) editingFrame.form.elements.title.focus({ preventScroll: true });
+      else focusArchiveAction(id);
+    }
   }
 }
 
-async function handleDeleteFrame(id) {
-  const session = token;
-  if (!session || !apiBase || session === 'local-preview') return;
-  busyFrameId = id;
-  renderStudioArchive();
-  setStudioStatus('Removing photograph…');
+async function deleteStudioFrame(id) {
+  if (!token || !apiBase || studioBusy) return;
+  const index = archivePhotos.findIndex(photo => photo.id === id);
+  let nextFocusId = id;
+  beginStudioOperation(studioArchiveTitle);
+  setStudioStatus('Deleting photograph…', 'neutral', 'frame');
   try {
-    await request(`/frames/${encodeURIComponent(id)}`, {
+    await request('/frames/' + encodeURIComponent(id), {
       method: 'DELETE',
-      headers: { Authorization: `Bearer ${session}` }
+      headers: { Authorization: 'Bearer ' + token }
     });
-    if (session !== token) return;
-    archivePhotos = archivePhotos.filter(p => p.id !== id);
+    archivePhotos = archivePhotos.filter(photo => photo.id !== id);
     loadingArchiveChanges?.add(id);
-    if (state.view === 'detail' && state.selectedId === id) {
-      closePhotoDetailToGallery();
-    }
+    if (editingFrame?.id === id) editingFrame = undefined;
+    if (state.view === 'detail' && state.selectedId === id) closePhotoDetailToGallery();
     renderStackDOM();
     renderGalleryStageDOM();
-    confirmingDeleteId = null;
-    setStudioStatus('Photograph removed from the archive.', 'ok');
+    renderStudioArchive();
+    nextFocusId = archivePhotos[Math.min(index, archivePhotos.length - 1)]?.id;
+    setStudioStatus('Photograph deleted from the archive.', 'ok', 'frame');
   } catch (error) {
-    if (session !== token) return;
-    if (error.status === 401) lockStudio('Session expired. Unlock Studio to continue.');
-    else setStudioStatus(error.message || 'Could not remove photograph. Try again.', 'error');
+    if (error.status === 401) sessionExpired = true;
+    else setStudioStatus(studioRequestError(error, 'Could not delete the photograph. Check your connection and try again.'), 'error', 'frame');
   } finally {
-    busyFrameId = null;
-    if (session === token) renderStudioArchive();
+    endStudioOperation();
+    if (document.activeElement === studioArchiveTitle) focusArchiveAction(nextFocusId, nextFocusId === id ? 'delete' : 'edit');
   }
 }
 
@@ -1942,26 +2011,31 @@ async function request(path, { timeoutMs = 20000, signal, ...options } = {}) {
 }
 
 async function loadPhotos() {
+  if (loadingArchiveChanges) return;
+  const copyAtStart = activeCopy;
   loadingArchiveChanges = new Set();
+  archiveState = 'loading';
+  renderStudioArchive();
   try {
     const collected = [];
     let cursor = null;
     let remoteCopy = null;
     for (let page = 0; page < 20; page++) {
-      const query = cursor ? `/frames?before=${encodeURIComponent(cursor)}` : '/frames';
+      const query = cursor ? '/frames?before=' + encodeURIComponent(cursor) : '/frames';
       const data = await request(query);
       if (page === 0 && data.copy) remoteCopy = data.copy;
-      if (Array.isArray(data.frames) && data.frames.length) {
-        collected.push(...data.frames);
-      }
+      if (Array.isArray(data.frames) && data.frames.length) collected.push(...data.frames);
       if (!data.next) break;
       cursor = data.next;
     }
 
-    if (remoteCopy?.text && remoteCopy?.trigger && remoteCopy.text.includes(remoteCopy.trigger)) {
+    if (activeCopy === copyAtStart && remoteCopy?.text && remoteCopy?.trigger && remoteCopy.text.includes(remoteCopy.trigger)) {
       const normalized = normalizeCopyTrigger(remoteCopy.text, remoteCopy.trigger);
-      if (normalized.text !== activeCopy.text || normalized.trigger !== activeCopy.trigger) {
+      if (!sameLines(normalized, activeCopy)) {
+        const draftUntouched = sameLines(getWordsDraft(), activeCopy);
         renderIntroCopy(normalized);
+        if (draftUntouched) loadWordsDraft(normalized);
+        else syncWords();
       }
       try {
         localStorage.setItem(COPY_STORAGE_KEY, JSON.stringify(normalized));
@@ -1973,79 +2047,109 @@ async function loadPhotos() {
     archivePhotos = [...archivePhotos, ...fetchedPhotos];
     renderStackDOM();
     renderGalleryStageDOM();
-    renderStudioArchive();
-  } catch (err) {
-    console.warn('Could not load remote frames:', err);
+    archiveState = 'ready';
+  } catch (error) {
+    archiveState = 'error';
+    console.warn('Could not load remote frames:', error);
   } finally {
     loadingArchiveChanges = undefined;
+    renderStudioArchive();
   }
 }
 
-function lockStudio(message = '', { keepUpload = false } = {}) {
+studioArchiveRetry.addEventListener('click', () => {
+  studioArchiveTitle.focus();
+  loadPhotos();
+});
+
+function lockStudio(message = '', { preserveDrafts = false } = {}) {
   clearTimeout(sessionTimer);
+  sessionExpired = false;
+  resumeStudioDrafts = preserveDrafts;
   token = '';
-  editingFrameId = null;
-  confirmingDeleteId = null;
-  busyFrameId = null;
-  uploadBatch?.abort();
-  uploadBatch = undefined;
-  if (keepUpload) {
-    syncUploadControls();
-  } else {
+  if (studioConfirm.open) studioConfirm.close();
+  confirmStudioAction = undefined;
+  if (!preserveDrafts) {
+    editingFrame = undefined;
     upload.reset();
-    setUploadFiles([]);
+    uploadDetailsEl.open = false;
+    clearUploadQueue();
+    setStudioStatus('', 'neutral', 'copy');
+    setStudioStatus('', 'neutral', 'frame');
+    renderStudioArchive();
   }
-  copySubmitBtn.disabled = copyResetBtn.disabled = false;
-  lockButton.disabled = false;
-  studioTabs.hidden = true;
-  studioWorkspace.hidden = true;
-  lockButton.hidden = true;
+  studioTabs.hidden = studioWorkspace.hidden = lockButton.hidden = true;
   signIn.hidden = false;
-  setStudioStatus(message, message ? 'error' : 'neutral');
-  if (studio.open) password.focus();
+  studioScroll.scrollTop = 0;
+  setStudioStatus(message, message ? 'error' : 'neutral', 'unlock');
+  if (studio.open) password.focus({ preventScroll: true });
 }
 
-function openStudio() {
-  if (!studio.showModal) return;
-  if (token) unlockStudioUI({ fresh: false });
-  studio.showModal();
-  if (!token) {
-    requestAnimationFrame(() => password.focus());
+function unlockStudioUI() {
+  if (!resumeStudioDrafts) {
+    loadWordsDraft(activeCopy);
+    setStudioTab('copy');
   }
+  resumeStudioDrafts = false;
+  signIn.hidden = true;
+  studioTabs.hidden = studioWorkspace.hidden = lockButton.hidden = false;
+  studioScroll.scrollTop = 0;
+  syncStudioControls();
+  updateStudioStatus();
+  if (activeStudioTab === 'copy') copyTextInput.focus();
+  else studioSections.frame.tab.focus();
+}
+
+function openStudio(opener) {
+  if (!studio.showModal || studio.open) return;
+  studioOpener = opener;
+  studio.showModal();
+  (token ? studioSections[activeStudioTab].tab : password).focus({ preventScroll: true });
+}
+
+function resetSignIn() {
+  signIn.reset();
+  password.readOnly = unlockButton.disabled = false;
+  password.removeAttribute('aria-invalid');
 }
 
 studio.addEventListener('close', () => {
+  if (studio.open) return;
   signInRequest?.abort();
-  signIn.reset();
-  if (!token) {
-    setStudioStatus('');
-  }
+  signInRequest = undefined;
+  resetSignIn();
+  if (!token && !resumeStudioDrafts) setStudioStatus('', 'neutral', 'unlock');
+  const opener = studioOpener?.isConnected ? studioOpener : eggDot || lampHandle;
+  opener?.focus({ preventScroll: true });
 });
 
 lockButton.addEventListener('click', () => lockStudio());
+password.addEventListener('input', () => {
+  if (password.getAttribute('aria-invalid') === 'true') password.removeAttribute('aria-invalid');
+  setStudioStatus('', 'neutral', 'unlock');
+});
 
 signIn.addEventListener('submit', async event => {
   event.preventDefault();
   const supplied = password.value;
-  if (!supplied) return;
-
+  if (!supplied || signInRequest) return;
   if (!apiBase) {
-    const isLocalPreview = location.hostname === '127.0.0.1' || location.hostname === 'localhost';
-    if (!isLocalPreview) {
-      setStudioStatus('The publishing service has yet to be connected.', 'error');
-      signIn.reset();
+    if (location.hostname !== '127.0.0.1' && location.hostname !== 'localhost') {
+      setStudioStatus('The publishing service is unavailable. Try again once it is connected.', 'error');
+      resetSignIn();
+      password.focus();
       return;
     }
     token = 'local-preview';
-    signIn.reset();
-    unlockStudioUI({ fresh: true });
+    resetSignIn();
+    unlockStudioUI();
     return;
   }
 
-  const submit = signIn.querySelector('button');
   const attempt = new AbortController();
   signInRequest = attempt;
-  submit.disabled = true;
+  password.readOnly = unlockButton.disabled = true;
+  password.focus();
   setStudioStatus('Unlocking…');
   try {
     const session = await request('/session', {
@@ -2056,17 +2160,25 @@ signIn.addEventListener('submit', async event => {
     });
     if (attempt.signal.aborted || !studio.open) return;
     token = session.token;
-    sessionTimer = setTimeout(() => lockStudio('Session expired. Unlock Studio to continue.'), session.expiresIn * 1000);
-    unlockStudioUI({ fresh: true });
+    sessionTimer = setTimeout(() => {
+      if (studioBusy) sessionExpired = true;
+      else lockStudio('Session expired. Unlock Studio to continue.', { preserveDrafts: true });
+    }, session.expiresIn * 1000);
+    resetSignIn();
+    unlockStudioUI();
   } catch (error) {
     if (!attempt.signal.aborted) {
-      const message = error.status || error.name === 'TimeoutError' ? error.message : 'Studio could not be reached. Try again.';
-      setStudioStatus(message, 'error');
+      if (error.status === 401) {
+        password.value = '';
+        password.setAttribute('aria-invalid', 'true');
+      }
+      setStudioStatus(studioRequestError(error, 'Could not unlock Studio. Check your connection and try again.'), 'error');
     }
   } finally {
-    signInRequest = undefined;
-    signIn.reset();
-    submit.disabled = false;
+    if (signInRequest === attempt) {
+      signInRequest = undefined;
+      password.readOnly = unlockButton.disabled = false;
+    }
   }
 });
 
@@ -2103,78 +2215,110 @@ async function prepareFile(file) {
   throw new Error('This photograph could not be resized. Try exporting it as a JPEG under 4 MB.');
 }
 
+function updateUploadProgress(batch, phase) {
+  uploadMeter.max = batch.total;
+  uploadMeter.value = batch.finished;
+  uploadProgressText.textContent = phase + ' ' + (batch.finished + 1) + ' of ' + batch.total +
+    ' · ' + batch.finished + ' finished';
+  setStudioStatus(phase + ' photograph ' + (batch.finished + 1) + ' of ' + batch.total + '…', 'neutral', 'frame');
+}
+
+uploadStop.addEventListener('click', () => {
+  if (!uploadBatch) return;
+  uploadBatch.stop = true;
+  uploadProgress.focus({ preventScroll: true });
+  syncUploadControls();
+  setStudioStatus('Stopping after the current photograph.', 'neutral', 'frame');
+});
+
 upload.addEventListener('submit', async event => {
   event.preventDefault();
-  const session = token;
-  const files = uploadFiles;
-  if (!session || !apiBase || uploadBatch || !files.length) return;
+  if (!token || !apiBase || studioBusy || !uploadFiles.length) return;
 
+  const files = [...uploadFiles];
   const metadata = uploadMetadata.map(([field, input]) => [field, input.value.trim()]);
-  const failures = [];
-  const batch = new AbortController();
+  const batch = { total: files.length, finished: 0, published: 0, failed: 0, stop: false };
   uploadBatch = batch;
-  lockButton.disabled = true;
-  syncUploadControls();
+  beginStudioOperation();
+  uploadProgress.focus({ preventScroll: true });
   try {
-    for (const [index, file] of files.entries()) {
-      const progress = `${index + 1} / ${files.length}`;
-      let entry;
+    for (const entry of files) {
+      if (batch.stop || sessionExpired) break;
+      entry.error = '';
+      entry.status = 'Preparing…';
+      renderUploadQueue();
+      updateUploadProgress(batch, 'Preparing');
+      let phase = 'prepare';
       try {
-        setStudioStatus(`Preparing ${progress}…`);
-        const image = await prepareFile(file);
-        if (batch.signal.aborted) return;
+        const image = await prepareFile(entry.file);
+        if (sessionExpired) {
+          entry.status = '';
+          break;
+        }
+        phase = 'publish';
         const form = new FormData();
         for (const [field, value] of metadata) form.set(field, value);
         form.set('image', image, 'photograph');
-        setStudioStatus(`Publishing ${progress}…`);
+        entry.status = 'Publishing…';
+        renderUploadQueue();
+        updateUploadProgress(batch, 'Publishing');
         const { frame } = await request('/frames', {
           method: 'POST',
-          headers: { Authorization: `Bearer ${session}` },
+          headers: { Authorization: 'Bearer ' + token },
           body: form,
-          signal: batch.signal,
           timeoutMs: 45000
         });
-        if (!frame?.id) throw new Error('The archive returned an incomplete response. Try again.');
-        entry = toGalleryEntry(frame);
-      } catch (error) {
-        if (batch.signal.aborted) return;
-        if (error.status === 401) {
-          setUploadFiles([...failures.map(failure => failure.file), ...files.slice(index)]);
-          lockStudio('Session expired. Unlock Studio to continue.', { keepUpload: true });
-          return;
+        if (!frame?.id) throw new Error('Missing photograph in publish response.');
+        const photo = toGalleryEntry(frame);
+        if (!archivePhotos.some(item => item.id === photo.id)) {
+          archivePhotos.unshift(photo);
+          loadingArchiveChanges?.add(photo.id);
+          renderStackDOM();
+          renderGalleryStageDOM();
+          renderStudioArchive();
         }
-        failures.push({ file, message: error.message || 'Publishing failed. Try again.' });
-        continue;
+        entry.status = 'Published';
+        batch.published++;
+      } catch (error) {
+        entry.status = '';
+        if (error.status === 401) {
+          sessionExpired = true;
+          break;
+        }
+        entry.error = phase === 'prepare' ? error.message
+          : studioRequestError(error, 'Could not publish this photograph. Check your connection and try again.');
+        batch.failed++;
       }
-
-      if (!archivePhotos.some(photo => photo.id === entry.id)) {
-        archivePhotos.unshift(entry);
-        loadingArchiveChanges?.add(entry.id);
-        renderStackDOM();
-        renderGalleryStageDOM();
-        renderStudioArchive();
-      }
-    }
-
-    const noun = files.length === 1 ? 'photograph' : 'photographs';
-    if (failures.length) {
-      setUploadFiles(failures.map(failure => failure.file));
-      const details = failures.map(({ file, message }) => `${file.name} — ${message}`).join(' ');
-      setStudioStatus(`Published ${files.length - failures.length} of ${files.length} ${noun}. ${failures.length} failed. ${details}`, 'error');
-    } else {
-      upload.reset();
-      if (uploadDetailsEl) uploadDetailsEl.open = false;
-      setUploadFiles([]);
-      setStudioStatus(`Published ${files.length} ${noun}.`, 'ok');
+      batch.finished++;
     }
   } finally {
-    if (uploadBatch === batch) {
-      uploadBatch = undefined;
-      lockButton.disabled = false;
-      syncUploadControls();
+    const shouldRestoreFocus = uploadProgress.contains(document.activeElement) || document.activeElement === uploadStop;
+    const publishedEntries = files.filter(entry => entry.status === 'Published');
+    for (const entry of publishedEntries) removeUploadEntry(entry);
+    if (!uploadFiles.length) {
+      upload.reset();
+      uploadDetailsEl.open = false;
+    }
+    uploadBatch = undefined;
+    renderUploadQueue();
+    endStudioOperation();
+    if (token) {
+      const summary = batch.published ? 'Published ' + photographCount(batch.published) + '. ' : '';
+      if (batch.failed) {
+        setStudioStatus(summary + batch.failed + ' failed. Review the queue and try again.', 'error', 'frame');
+      } else if (batch.stop && uploadFiles.length) {
+        setStudioStatus(summary + 'Publishing stopped. Remaining photographs are queued.', 'neutral', 'frame');
+      } else if (batch.published) {
+        setStudioStatus(summary.trim(), 'ok', 'frame');
+      }
+      if (shouldRestoreFocus) (uploadFiles.length ? publishButton : uploadImageInput).focus();
     }
   }
 });
+
+byId('upload-local-hint').hidden = Boolean(apiBase);
+loadWordsDraft(activeCopy);
+renderStudioArchive();
 
 if (apiBase && worksHidden) {
   loadPhotos();
