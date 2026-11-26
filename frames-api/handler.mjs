@@ -10,6 +10,7 @@ const framePath = /^\/frames\/([^/]+)$/;
 const imagePath = /^\/images\/([^/]+)\/(thumb|full)$/;
 const imageTypes = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/avif']);
 const imageFormats = new Set(['jpeg', 'png', 'webp', 'heif']);
+const metadataError = 'Use text up to 100 characters for the title and location, and up to 240 for the description.';
 
 function json(statusCode, body) {
   return { statusCode, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' }, body: JSON.stringify(body) };
@@ -31,6 +32,13 @@ function requestBody(event, limit) {
   if (body.length > (event.isBase64Encoded ? Math.ceil(limit / 3) * 4 : limit)) return null;
   const buffer = Buffer.from(body, event.isBase64Encoded ? 'base64' : 'utf8');
   return buffer.length <= limit ? buffer : null;
+}
+
+function parseMetadata({ title = '', location = '', alt = '' }) {
+  if ([title, location, alt].some(value => typeof value !== 'string')) return null;
+  const metadata = { title: title.trim(), location: location.trim(), alt: alt.trim() };
+  if (metadata.title.length > 100 || metadata.location.length > 100 || metadata.alt.length > 240) return null;
+  return metadata;
 }
 
 async function prepareImages(file) {
@@ -91,12 +99,12 @@ export function createHandler(store, { now = Date.now, onError = console.error }
     } catch {
       return json(400, { error: 'The upload could not be read.' });
     }
-    const title = form.get('title')?.trim?.();
-    const location = form.get('location')?.trim?.() ?? '';
-    const alt = form.get('alt')?.trim?.();
-    if (!title || title.length > 100 || location.length > 100 || !alt || alt.length > 240) {
-      return json(400, { error: 'Enter a title and an image description within the field limits.' });
-    }
+    const metadata = parseMetadata({
+      title: form.get('title') ?? '',
+      location: form.get('location') ?? '',
+      alt: form.get('alt') ?? ''
+    });
+    if (!metadata) return json(400, { error: metadataError });
 
     let images;
     try {
@@ -107,7 +115,7 @@ export function createHandler(store, { now = Date.now, onError = console.error }
     if (!images) return json(422, { error: 'Use a valid JPEG, PNG, WebP or AVIF photograph under 4 MB.' });
 
     const id = `${now()}-${randomUUID()}`;
-    const frame = { id, title, location, alt, width: images.width, height: images.height };
+    const frame = { id, ...metadata, width: images.width, height: images.height };
     const variants = ['thumb', 'full'];
     const deleteVariants = async () => {
       const deletes = await Promise.allSettled(variants.map(size => store.deleteImage(id, size)));
@@ -172,14 +180,13 @@ export function createHandler(store, { now = Date.now, onError = console.error }
     } catch {
       return json(400, { error: 'Invalid photograph update payload.' });
     }
-    const title = typeof payload?.title === 'string' ? payload.title.trim() : '';
-    const location = typeof payload?.location === 'string' ? payload.location.trim() : '';
-    const alt = typeof payload?.alt === 'string' ? payload.alt.trim() : '';
-    if (!title || title.length > 100 || location.length > 100 || !alt || alt.length > 240) {
-      return json(400, { error: 'Enter a title and an image description within the field limits.' });
+    if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
+      return json(400, { error: 'Invalid photograph update payload.' });
     }
+    const metadata = parseMetadata(payload);
+    if (!metadata) return json(400, { error: metadataError });
     if (!store.updateFrame) return json(501, { error: 'Editing is not supported.' });
-    const frame = await store.updateFrame(id, { title, location, alt });
+    const frame = await store.updateFrame(id, metadata);
     if (!frame) return json(404, { error: 'Photograph not found.' });
     return json(200, { frame });
   }
