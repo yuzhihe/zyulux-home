@@ -1,4 +1,6 @@
-import { apiBase } from './frames-config.js?v=0f3876bd93';
+import * as framesConfig from './frames-config.js?v=0f3876bd93';
+
+const { apiBase, studioFeatures = {} } = framesConfig;
 
 const root = document.documentElement;
 const byId = id => document.getElementById(id);
@@ -1356,7 +1358,6 @@ window.addEventListener('resize', () => {
 const signIn = byId('sign-in');
 const unlockButton = signIn.querySelector('button');
 const password = byId('studio-password');
-const lockButton = byId('sign-out');
 const studioStatus = byId('studio-status');
 const studioScroll = byId('studio-scroll');
 const studioTabs = byId('studio-tabs');
@@ -1364,8 +1365,9 @@ const studioWorkspace = byId('studio-workspace');
 const studioConfirm = byId('studio-confirm');
 const confirmButton = byId('studio-confirm-action');
 const studioSections = {
-  copy: { tab: byId('tab-copy'), panel: byId('studio-panel-copy') },
-  frame: { tab: byId('tab-frame'), panel: byId('studio-panel-frame') }
+  frame: { tab: byId('tab-frame'), panel: byId('studio-panel-frame') },
+  archive: { tab: byId('tab-archive'), panel: byId('studio-panel-archive') },
+  copy: { tab: byId('tab-copy'), panel: byId('studio-panel-copy') }
 };
 
 const copyForm = byId('copy-form');
@@ -1380,8 +1382,24 @@ const copyResetBtn = byId('copy-reset');
 const upload = byId('upload');
 const publishButton = upload.querySelector('[type=submit]');
 const uploadImageInput = byId('upload-image');
+const uploadReplacement = byId('upload-replacement');
 const uploadFileDrop = byId('upload-file-drop');
 const uploadFileClear = byId('upload-file-clear');
+const uploadChoose = byId('upload-choose');
+const uploadAdd = byId('upload-add');
+const uploadQueueTools = byId('upload-queue-tools');
+const uploadViewPublished = byId('upload-view-published');
+const uploadRemove = byId('upload-remove');
+const uploadRemoveAction = uploadRemove.parentElement;
+const uploadPreview = byId('upload-preview');
+const uploadPreviewImage = byId('upload-preview-img');
+const uploadImageUnavailable = byId('upload-image-unavailable');
+const uploadEmpty = byId('upload-empty');
+const uploadEmptyMessage = byId('upload-empty-message');
+const uploadPreviewName = byId('upload-preview-name');
+const uploadPreviewStatus = byId('upload-preview-status');
+const uploadFileHint = byId('upload-file-hint');
+const uploadIssues = byId('upload-issues');
 const uploadSelection = byId('upload-selection');
 const uploadSummary = byId('upload-summary');
 const uploadQueueEl = byId('upload-queue');
@@ -1398,9 +1416,18 @@ const studioArchiveCount = byId('studio-archive-count');
 const studioArchiveEmpty = byId('studio-archive-empty');
 const studioArchiveList = byId('studio-archive-list');
 const studioArchiveRetry = byId('studio-archive-retry');
+const studioArchiveLayout = byId('studio-archive-layout');
+const studioArchiveSelection = byId('studio-archive-selection');
+const studioArchiveImage = byId('studio-archive-image');
+const studioArchiveUnavailable = byId('studio-archive-unavailable');
+const studioArchiveBack = byId('studio-archive-back');
+const studioArchivePhotoTitle = byId('studio-archive-photo-title');
+const studioArchiveCaption = byId('studio-archive-caption');
+const studioArchiveEdit = byId('studio-archive-edit');
+const studioArchiveEditor = byId('studio-archive-editor');
 const archiveDate = new Intl.DateTimeFormat('en', { dateStyle: 'medium', timeZone: 'UTC' });
 
-let activeStudioTab = 'copy';
+let activeStudioTab = 'frame';
 let studioOpener;
 let token = '';
 let sessionTimer;
@@ -1411,7 +1438,13 @@ let studioBusy = false;
 let confirmStudioAction;
 let uploadFiles = [];
 let uploadBatch;
+let uploadPaused = false;
+let selectedUpload;
+let replacingUpload;
+let sampleQueueLoaded = false;
 let archiveState = apiBase ? 'loading' : 'ready';
+let selectedArchiveId;
+let lastPublishedId;
 let editingFrame;
 const studioMessages = {};
 
@@ -1427,8 +1460,20 @@ function setStudioStatus(message = '', tone = 'neutral', section = token ? activ
   updateStudioStatus();
 }
 
+function animateStudioContent(element, distance = 10, duration = 190) {
+  if (!studio.open || reducedMotion.matches || !element.animate) return;
+  for (const animation of element.getAnimations()) {
+    if (animation.id === 'studio-content-entry') animation.cancel();
+  }
+  element.animate([
+    { opacity: 0.18, transform: `translateY(${distance}px)` },
+    { opacity: 1, transform: 'translateY(0)' }
+  ], { duration, easing: 'cubic-bezier(0.22, 0.68, 0.25, 1)' }).id = 'studio-content-entry';
+}
+
 function setStudioTab(section) {
-  if (section !== activeStudioTab) studioScroll.scrollTop = 0;
+  const changed = section !== activeStudioTab;
+  if (changed) studioScroll.scrollTop = 0;
   activeStudioTab = section;
   for (const [name, { tab, panel }] of Object.entries(studioSections)) {
     const active = name === section;
@@ -1437,6 +1482,7 @@ function setStudioTab(section) {
     panel.hidden = !active;
   }
   updateStudioStatus();
+  if (changed && signIn.hidden) animateStudioContent(studioSections[section].panel);
 }
 
 const studioTabNames = Object.keys(studioSections);
@@ -1457,10 +1503,15 @@ studioTabs.addEventListener('keydown', event => {
   studioSections[activeStudioTab].tab.focus();
 });
 
-function askStudioConfirmation(title, message, actionLabel, action) {
+function askStudioConfirmation(title, message, actionLabel, action, { danger = false, thumbnail } = {}) {
   byId('studio-confirm-title').textContent = title;
   byId('studio-confirm-message').textContent = message;
   confirmButton.textContent = actionLabel;
+  confirmButton.classList.toggle('studio-danger', danger);
+  const image = byId('studio-confirm-image');
+  image.hidden = !thumbnail;
+  if (thumbnail) image.src = thumbnail;
+  else image.removeAttribute('src');
   confirmStudioAction = action;
   studioConfirm.showModal();
 }
@@ -1493,18 +1544,18 @@ function studioRowButton(text, label, action) {
   return button;
 }
 
-function studioPhotoRow(source, title, details, actions) {
+function studioPhotoRow(photo, title, details, select) {
   const thumb = studioElement('span', 'studio-list__thumb');
-  if (source) {
+  if (photo.previewSrc) {
     const image = document.createElement('img');
     image.alt = '';
     image.loading = 'lazy';
     image.decoding = 'async';
     image.addEventListener('error', () => image.remove(), { once: true });
-    image.src = source;
+    image.src = photo.previewSrc;
     thumb.append(image);
   }
-  const info = document.createElement('div');
+  const info = document.createElement('span');
   const heading = studioElement('strong', 'studio-list__title', title);
   heading.title = title;
   info.append(heading);
@@ -1515,10 +1566,13 @@ function studioPhotoRow(source, title, details, actions) {
     if (tone) detail.dataset.tone = tone;
     info.append(detail);
   }
-  const controls = studioElement('div', 'studio-list__actions');
-  controls.append(...actions);
-  const row = studioElement('div', 'studio-list__row');
-  row.append(thumb, info, controls);
+  const row = studioElement('button', 'studio-list__row');
+  row.type = 'button';
+  row.disabled = studioBusy;
+  row.setAttribute('aria-pressed', String(photo.id === selectedArchiveId));
+  row.dataset.frameId = photo.id;
+  row.addEventListener('click', select);
+  row.append(thumb, info);
   const item = document.createElement('li');
   item.append(row);
   return item;
@@ -1534,14 +1588,27 @@ function photographCount(count) {
   return count + (count === 1 ? ' photograph' : ' photographs');
 }
 
+const readyToPublish = entry => !entry.unknown && !entry.needsReplacement && entry.status !== 'Published';
+
 function syncUploadControls() {
   const busy = studioBusy;
-  uploadImageInput.disabled = uploadFileClear.disabled = busy;
+  const ready = uploadFiles.filter(readyToPublish).length;
+  uploadImageInput.disabled = uploadReplacement.disabled = uploadChoose.disabled = uploadAdd.disabled = busy;
+  uploadFileClear.disabled = busy || uploadFiles.some(entry => entry.unknown);
+  uploadFileClear.hidden = uploadFiles.length < 2;
+  uploadRemove.disabled = busy || Boolean(selectedUpload?.unknown);
   for (const [, input] of uploadMetadata) input.disabled = busy;
-  for (const button of uploadQueueEl.querySelectorAll('button')) button.disabled = busy;
-  publishButton.disabled = !apiBase || busy || !uploadFiles.length;
-  publishButton.textContent = uploadBatch ? 'Publishing…'
-    : uploadFiles.length > 1 ? 'Publish ' + photographCount(uploadFiles.length) : 'Publish photograph';
+  publishButton.disabled = !apiBase || !navigator.onLine || busy || !ready;
+  uploadViewPublished.hidden = busy || !lastPublishedId;
+  if (uploadBatch) publishButton.textContent = 'Publishing…';
+  else if (uploadPaused && ready) publishButton.textContent = 'Continue · ' + photographCount(ready);
+  else if (ready > 1) publishButton.textContent = 'Publish ' + photographCount(ready);
+  else if (ready === 1 && uploadFiles.some(entry => readyToPublish(entry) && entry.error)) {
+    publishButton.textContent = 'Retry photograph';
+  } else publishButton.textContent = 'Publish photograph';
+  uploadSummary.textContent = uploadBatch ? 'Publishing photographs'
+    : ready > 1 ? ready + ' ready to publish' : !uploadFiles.length ? 'Upload photographs'
+      : !ready ? 'Queue needs attention' : 'Ready to publish';
   uploadProgress.hidden = !uploadBatch;
   uploadStop.hidden = !uploadBatch || uploadBatch.total < 2;
   uploadStop.disabled = Boolean(uploadBatch?.stop);
@@ -1549,25 +1616,94 @@ function syncUploadControls() {
   if (busy) uploadFileDrop.classList.remove('is-dragover');
 }
 
-function renderUploadQueue() {
-  const count = uploadFiles.length;
-  uploadSelection.hidden = !count;
-  const bytes = uploadFiles.reduce((sum, entry) => sum + entry.file.size, 0);
-  uploadSummary.textContent = count + ' queued · ' + formatFileBytes(bytes);
-  uploadDetailsHint.hidden = count < 2;
-  uploadQueueEl.replaceChildren(...uploadFiles.map((entry, index) => {
-    const { file, url, error, status } = entry;
-    const remove = studioRowButton('Remove', 'Remove ' + file.name, () => {
-      removeUploadEntry(entry);
-      renderUploadQueue();
-      (uploadQueueEl.children[Math.min(index, uploadFiles.length - 1)]?.querySelector('button') || uploadImageInput).focus();
-    setStudioStatus(uploadFiles.length ? photographCount(uploadFiles.length) + ' queued.' : 'Queue is empty.', 'neutral', 'frame');
-    });
-    return studioPhotoRow(url, file.name, [
-      { text: formatFileBytes(file.size) },
-      { text: error || status, tone: error ? 'error' : '' }
-    ], [remove]);
+function selectQueuedPhoto(entry) {
+  if (selectedUpload === entry) return;
+  selectedUpload = entry;
+  for (const [key, input] of uploadMetadata) input.value = entry?.metadata[key] ?? '';
+}
+
+function queuedPhotoStatus(entry) {
+  if (entry.unknown) return 'Publication unconfirmed';
+  if (entry.error) return 'Needs attention';
+  return entry.status || 'Ready to publish';
+}
+
+function renderQueuedPhoto() {
+  const entry = selectedUpload;
+  uploadSelection.hidden = uploadPreview.hidden = uploadQueueTools.hidden = uploadDetailsEl.hidden = !entry;
+  uploadEmpty.hidden = uploadEmptyMessage.hidden = uploadFileHint.hidden = Boolean(entry);
+  if (!entry) {
+    uploadPreviewImage.removeAttribute('src');
+    return;
+  }
+  if (uploadPreviewImage.getAttribute('src') !== entry.url) {
+    uploadPreviewImage.hidden = false;
+    uploadImageUnavailable.hidden = true;
+    uploadPreviewImage.src = entry.url;
+  }
+  uploadPreviewImage.alt = entry.metadata.alt || 'Preview of ' + entry.file.name;
+  uploadPreviewName.textContent = entry.file.name;
+  uploadPreviewStatus.textContent = formatFileBytes(entry.file.size) + ' · ' + queuedPhotoStatus(entry);
+  uploadDetailsHint.textContent = 'Details for ' + entry.file.name;
+}
+
+function renderUploadIssues() {
+  const issues = uploadFiles.filter(entry => entry.error || entry.unknown);
+  uploadIssues.hidden = !issues.length;
+  uploadIssues.replaceChildren(...issues.map(entry => {
+    const item = document.createElement('li');
+    const info = document.createElement('div');
+    info.append(studioElement('strong', '', entry.file.name),
+      studioElement('span', 'studio-hint', entry.error));
+    item.append(info);
+    if (entry.unknown) {
+      const check = studioRowButton(studioFeatures.publicationLookup ? 'Check status' : 'Refresh archive',
+        'Check publication of ' + entry.file.name, () => checkQueuedPublication(entry));
+      if (!uploadFiles.some(readyToPublish)) check.className = 'studio-submit';
+      item.append(check);
+    } else if (entry.needsReplacement) {
+      item.append(studioRowButton('Replace', 'Replace ' + entry.file.name, () => {
+        replacingUpload = entry;
+        uploadReplacement.click();
+      }));
+    }
+    return item;
   }));
+}
+
+function renderUploadQueue() {
+  if (!uploadFiles.includes(selectedUpload)) selectQueuedPhoto(uploadFiles[0]);
+  renderQueuedPhoto();
+  const focused = document.activeElement?.dataset.queueEntry;
+  uploadQueueEl.hidden = uploadFiles.length < 2;
+  uploadQueueEl.replaceChildren(...(uploadFiles.length > 1 ? uploadFiles.map(entry => {
+    const item = document.createElement('li');
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'studio-thumb';
+    button.dataset.queueEntry = entry.requestId;
+    button.setAttribute('aria-pressed', String(selectedUpload === entry));
+    button.setAttribute('aria-label', 'Preview ' + entry.file.name + ', ' + queuedPhotoStatus(entry));
+    button.title = entry.file.name;
+    const image = document.createElement('img');
+    image.alt = '';
+    image.src = entry.url;
+    image.addEventListener('error', () => image.replaceWith(document.createTextNode('—')), { once: true });
+    button.append(image);
+    if (entry.error || entry.unknown) {
+      const mark = studioElement('span', 'studio-thumb__status', entry.unknown ? '?' : '!');
+      mark.setAttribute('aria-hidden', 'true');
+      button.append(mark);
+    }
+    button.addEventListener('click', () => {
+      selectQueuedPhoto(entry);
+      renderUploadQueue();
+    });
+    item.append(button);
+    return item;
+  }) : []));
+  if (focused) Array.from(uploadQueueEl.querySelectorAll('button')).find(button => button.dataset.queueEntry === focused)?.focus();
+  renderUploadIssues();
   syncUploadControls();
 }
 
@@ -1579,10 +1715,12 @@ function removeUploadEntry(entry) {
 function clearUploadQueue() {
   for (const { url } of uploadFiles) if (url) URL.revokeObjectURL(url);
   uploadFiles = [];
+  uploadPaused = false;
+  replacingUpload = undefined;
   renderUploadQueue();
 }
 
-function addUploadFiles(files) {
+function addUploadFiles(files, replacement) {
   if (studioBusy) return;
   let unsupported = 0;
   let duplicates = 0;
@@ -1598,7 +1736,17 @@ function addUploadFiles(files) {
       duplicates++;
       continue;
     }
-    uploadFiles.push({ file, url: URL.createObjectURL(file) });
+    const entry = {
+      file,
+      url: URL.createObjectURL(file),
+      requestId: crypto.randomUUID(),
+      metadata: { title: '', location: '', alt: '', ...replacement?.metadata }
+    };
+    if (replacement && uploadFiles.includes(replacement)) {
+      URL.revokeObjectURL(replacement.url);
+      uploadFiles[uploadFiles.indexOf(replacement)] = entry;
+      selectQueuedPhoto(entry);
+    } else uploadFiles.push(entry);
   }
   renderUploadQueue();
   const feedback = [uploadFiles.length ? photographCount(uploadFiles.length) + ' queued.' : 'Queue is empty.'];
@@ -1607,14 +1755,77 @@ function addUploadFiles(files) {
   setStudioStatus(feedback.join(' '), unsupported ? 'error' : 'neutral', 'frame');
 }
 
+const chooseUploadFiles = () => uploadImageInput.click();
+uploadChoose.addEventListener('click', chooseUploadFiles);
+uploadAdd.addEventListener('click', chooseUploadFiles);
+uploadViewPublished.addEventListener('click', () => {
+  setStudioTab('archive');
+  if (lastPublishedId && archivePhotos.some(photo => photo.id === lastPublishedId)) {
+    selectArchivePhoto(lastPublishedId);
+  } else studioSections.archive.tab.focus();
+});
+uploadPreviewImage.addEventListener('error', () => {
+  if (!uploadPreviewImage.getAttribute('src')) return;
+  uploadPreviewImage.hidden = true;
+  uploadImageUnavailable.hidden = false;
+});
+uploadPreviewImage.addEventListener('load', () => {
+  if (activeStudioTab === 'frame') animateStudioContent(uploadPreviewImage, 0, 145);
+});
+function bindStudioRemoveHint(action, button) {
+  action.addEventListener('pointerleave', () => {
+    if (!button.matches(':focus-visible')) delete action.dataset.hintDismissed;
+  });
+  button.addEventListener('focus', () => { delete action.dataset.hintDismissed; });
+}
+
+bindStudioRemoveHint(uploadRemoveAction, uploadRemove);
+studio.addEventListener('keydown', event => {
+  if (event.key !== 'Escape' || studioConfirm.open) return;
+  const hint = Array.from(studio.querySelectorAll('.studio-remove-hint'))
+    .find(element => element.getClientRects().length && getComputedStyle(element).visibility === 'visible');
+  if (!hint) return;
+  event.preventDefault();
+  hint.parentElement.dataset.hintDismissed = '';
+});
+uploadRemove.addEventListener('click', () => {
+  if (!selectedUpload || selectedUpload.unknown || studioBusy) return;
+  const index = uploadFiles.indexOf(selectedUpload);
+  removeUploadEntry(selectedUpload);
+  selectQueuedPhoto(uploadFiles[Math.min(index, uploadFiles.length - 1)]);
+  renderUploadQueue();
+  (uploadFiles.length ? uploadRemove : uploadChoose).focus();
+  setStudioStatus(uploadFiles.length ? photographCount(uploadFiles.length) + ' queued.' : 'Queue is empty.', 'neutral', 'frame');
+});
+
+for (const [key, input] of uploadMetadata) {
+  input.addEventListener('input', () => {
+    if (selectedUpload) selectedUpload.metadata[key] = input.value;
+    if (key === 'alt' && selectedUpload) renderQueuedPhoto();
+  });
+}
 uploadImageInput.addEventListener('change', () => {
+  const wasEmpty = !uploadFiles.length;
   addUploadFiles(uploadImageInput.files);
   uploadImageInput.value = '';
+  if (wasEmpty && uploadFiles.length) uploadAdd.focus();
+});
+uploadReplacement.addEventListener('change', () => {
+  if (uploadReplacement.files.length && replacingUpload) {
+    addUploadFiles(uploadReplacement.files, replacingUpload);
+    uploadAdd.focus();
+  }
+  uploadReplacement.value = '';
+  replacingUpload = undefined;
 });
 uploadFileClear.addEventListener('click', () => {
-  clearUploadQueue();
-  uploadImageInput.focus();
-  setStudioStatus('Queue cleared.', 'neutral', 'frame');
+  if (uploadFiles.some(entry => entry.unknown)) return;
+  askStudioConfirmation('Clear the upload queue?', 'Queued photographs and their unsaved details will be removed.',
+    'Clear queue', () => {
+      clearUploadQueue();
+      uploadChoose.focus();
+      setStudioStatus('Queue cleared.', 'neutral', 'frame');
+    });
 });
 
 uploadFileDrop.addEventListener('dragover', event => {
@@ -1703,13 +1914,16 @@ useSelectionBtn.addEventListener('click', () => {
 
 function syncStudioControls() {
   const busy = studioBusy;
-  lockButton.disabled = copyTextInput.disabled = copyTriggerInput.disabled = busy;
+  copyTextInput.disabled = copyTriggerInput.disabled = busy;
   studioArchiveRetry.disabled = busy || archiveState === 'loading';
-  for (const control of studioArchiveList.querySelectorAll('button, input, textarea')) {
-    control.disabled = busy;
+  studioArchiveEdit.disabled = busy || archiveState !== 'ready';
+  for (const row of studioArchiveList.querySelectorAll('button')) row.disabled = busy;
+  for (const control of studioArchiveEditor.querySelectorAll('button, input, textarea')) {
+    control.disabled = busy || archiveState !== 'ready' || (control === editingFrame?.save && editingFrame.conflicted);
   }
   syncWords();
   syncUploadControls();
+  for (const control of uploadIssues.querySelectorAll('button')) control.disabled = busy;
 }
 
 function beginStudioOperation(focusTarget) {
@@ -1721,7 +1935,7 @@ function beginStudioOperation(focusTarget) {
 function endStudioOperation() {
   studioBusy = false;
   syncStudioControls();
-  if (sessionExpired) lockStudio('Session expired. Unlock Studio to continue.', { preserveDrafts: true });
+  if (sessionExpired) expireStudioSession();
 }
 
 function studioRequestError(error, fallback) {
@@ -1786,6 +2000,7 @@ function toGalleryEntry(frame) {
     location,
     width: Number(frame.width) || 0,
     height: Number(frame.height) || 0,
+    revision: frame.revision,
     previewSrc: `${url}/thumb`,
     src: `${url}/full`,
     alt,
@@ -1807,47 +2022,103 @@ function renderStudioArchive() {
   const emptyMessage = {
     loading: 'Loading published photographs…',
     ready: count ? '' : 'Published photographs will appear here.',
-    error: 'Could not load the archive. Check your connection and retry.'
+    error: count ? 'Could not refresh the archive. This list may be out of date.'
+      : 'Could not load the archive. Check your connection and retry.'
   }[archiveState];
   studioArchiveEmpty.hidden = !emptyMessage;
   studioArchiveEmpty.textContent = emptyMessage;
   studioArchiveEmpty.dataset.tone = archiveState === 'error' ? 'error' : '';
 
-  const focus = document.activeElement;
-  const focusedRow = focus?.closest('#studio-archive-list > li');
-  const focusAction = focus?.dataset.archiveAction;
+  const focusedId = document.activeElement?.closest('#studio-archive-list button')?.dataset.frameId;
+  const selected = archivePhotos.find(photo => photo.id === selectedArchiveId) || archivePhotos[0];
+  selectedArchiveId = selected?.id;
   studioArchiveList.replaceChildren(...archivePhotos.map(photo => {
     const title = photo.title || 'Untitled photograph';
     const details = [
       { text: photo.location },
       { text: [frameDate(photo.id), photo.width && photo.height ? photo.width + ' × ' + photo.height + ' px' : ''].filter(Boolean).join(' · ') }
     ];
-    const expanded = editingFrame?.id === photo.id;
-    const edit = studioRowButton('Edit', 'Edit ' + title, () => toggleFrameEditor(photo));
-    edit.dataset.archiveAction = 'edit';
-    edit.setAttribute('aria-expanded', String(expanded));
-    const remove = studioRowButton('Delete', 'Delete ' + title, () => {
-      askStudioConfirmation('Delete photograph?',
-        '“' + title + '” will be permanently removed from the published archive.',
-        'Delete photograph', () => deleteStudioFrame(photo.id));
-    });
-    remove.dataset.archiveAction = 'delete';
-    const item = studioPhotoRow(photo.previewSrc, title, details, [edit, remove]);
-    item.dataset.frameId = photo.id;
-    if (expanded) item.append(editingFrame.form);
-    return item;
+    return studioPhotoRow(photo, title, details, () => selectArchivePhoto(photo.id));
   }));
-  if (focusedRow && !studioBusy) {
-    if (editingFrame?.form.contains(focus)) focus.focus({ preventScroll: true });
-    else focusArchiveAction(focusedRow.dataset.frameId, focusAction);
+  studioArchiveSelection.hidden = !selected;
+  if (selected) {
+    if (studioArchiveImage.getAttribute('src') !== selected.src) {
+      studioArchiveImage.hidden = false;
+      studioArchiveUnavailable.hidden = true;
+      studioArchiveImage.src = selected.src;
+    }
+    studioArchiveImage.alt = selected.alt || selected.title || 'Published photograph';
+    studioArchivePhotoTitle.textContent = selected.title || 'Untitled photograph';
+    const description = [selected.location, selected.alt].filter(Boolean).join(' · ');
+    studioArchiveCaption.textContent = description;
+    studioArchiveCaption.hidden = !description;
+  } else {
+    studioArchiveImage.removeAttribute('src');
+    studioArchiveLayout.removeAttribute('data-detail');
   }
+  const form = editingFrame?.id === selected?.id ? editingFrame?.form : undefined;
+  if (studioArchiveEditor.firstElementChild !== form) studioArchiveEditor.replaceChildren(...(form ? [form] : []));
+  studioArchiveEditor.hidden = Boolean(!form);
+  studioArchiveEdit.hidden = Boolean(form);
+  studioArchiveEdit.disabled = studioBusy || archiveState !== 'ready';
+  if (focusedId && activeStudioTab === 'archive') focusArchivePhoto(focusedId);
 }
 
-function focusArchiveAction(id, action = 'edit') {
-  const row = Array.from(studioArchiveList.children).find(item => item.dataset.frameId === id);
-  const match = Array.from(row?.querySelectorAll('button') || []).find(button => button.dataset.archiveAction === action);
-  (match || studioArchiveTitle).focus({ preventScroll: true });
+function focusArchivePhoto(id) {
+  const row = Array.from(studioArchiveList.querySelectorAll('button'))
+    .find(button => button.dataset.frameId === id);
+  (row || studioArchiveTitle).focus({ preventScroll: true });
 }
+
+function selectArchivePhoto(id) {
+  if (studioBusy) return;
+  if (!archivePhotos.some(photo => photo.id === id)) {
+    focusArchivePhoto(id);
+    return;
+  }
+  const showDetails = () => {
+    const wasOpen = studioArchiveLayout.hasAttribute('data-detail');
+    studioArchiveLayout.dataset.detail = '';
+    if (studioArchiveBack.getClientRects().length) {
+      if (!wasOpen) {
+        studioScroll.scrollTop = 0;
+        animateStudioContent(studioArchiveSelection);
+      }
+      studioArchivePhotoTitle.focus({ preventScroll: true });
+    } else focusArchivePhoto(id);
+  };
+  if (selectedArchiveId === id) {
+    showDetails();
+    return;
+  }
+  const select = () => {
+    editingFrame = undefined;
+    selectedArchiveId = id;
+    setStudioStatus('', 'neutral', 'archive');
+    renderStudioArchive();
+    showDetails();
+  };
+  if (archiveDraftChanged()) {
+    askStudioConfirmation('Discard unsaved details?',
+      'Opening another photograph will discard the current edits.', 'Discard edits', select);
+  } else select();
+}
+
+studioArchiveBack.addEventListener('click', () => {
+  studioArchiveLayout.removeAttribute('data-detail');
+  animateStudioContent(studioArchiveList);
+  focusArchivePhoto(selectedArchiveId);
+  document.activeElement?.scrollIntoView({ block: 'nearest' });
+});
+studioArchiveImage.addEventListener('error', () => {
+  if (!studioArchiveImage.getAttribute('src')) return;
+  studioArchiveImage.hidden = true;
+  studioArchiveUnavailable.hidden = false;
+});
+studioArchiveEdit.addEventListener('click', () => {
+  const photo = archivePhotos.find(item => item.id === selectedArchiveId);
+  if (photo) showFrameEditor(photo);
+});
 
 function archiveEditorField(field, label, value, maxLength) {
   const container = studioElement('div', 'studio-field');
@@ -1876,47 +2147,74 @@ function showFrameEditor(photo) {
   const actions = studioElement('div', 'studio-actions');
   const save = studioElement('button', 'studio-submit', 'Save details');
   save.type = 'submit';
-  const cancel = studioRowButton('Cancel', '', () => closeFrameEditor(photo.id));
-  actions.append(save, cancel);
-  form.append(row, archiveEditorField('alt', 'Caption', photo.alt, 240), actions);
+  const cancel = studioRowButton('Cancel', '', () => {
+    if (!archiveDraftChanged()) closeFrameEditor();
+    else askStudioConfirmation('Discard unsaved details?', 'Your changes to this photograph will be lost.',
+      'Discard edits', closeFrameEditor);
+  });
+  const removeAction = uploadRemoveAction.cloneNode(true);
+  delete removeAction.dataset.hintDismissed;
+  const remove = removeAction.querySelector('button');
+  remove.removeAttribute('id');
+  remove.disabled = false;
+  remove.setAttribute('aria-label', 'Delete ' + (photo.title || 'Untitled photograph'));
+  removeAction.querySelector('.studio-remove-hint').textContent = 'Delete photograph';
+  bindStudioRemoveHint(removeAction, remove);
+  remove.addEventListener('click', () => {
+    askStudioConfirmation('Delete photograph?',
+      '“' + (photo.title || 'Untitled photograph') + '” will be permanently removed from the public gallery.',
+      'Delete photograph', () => deleteStudioFrame(photo.id), { danger: true, thumbnail: photo.previewSrc });
+  });
+  actions.append(save, cancel, removeAction);
+  form.append(row, archiveEditorField('alt', 'Caption / image description', photo.alt, 240), actions);
   form.addEventListener('submit', event => {
     event.preventDefault();
     const fields = Array.from(new FormData(form), ([name, value]) => [name, value.trim()]);
     saveStudioFrame(photo.id, Object.fromEntries(fields));
   });
-  editingFrame = { id: photo.id, form };
+  editingFrame = { id: photo.id, form, revision: photo.revision, original: photo, save };
+  setStudioStatus('', 'neutral', 'archive');
   renderStudioArchive();
   form.elements.title.focus();
 }
 
-function closeFrameEditor(id) {
+function closeFrameEditor() {
   editingFrame = undefined;
   renderStudioArchive();
-  focusArchiveAction(id);
+  studioArchiveEdit.focus({ preventScroll: true });
 }
 
-function toggleFrameEditor(photo) {
-  if (editingFrame?.id === photo.id) {
-    closeFrameEditor(photo.id);
-    return;
+function archiveDraftChanged() {
+  if (!editingFrame) return false;
+  return Array.from(new FormData(editingFrame.form), ([name, value]) => value.trim() !== editingFrame.original[name]).some(Boolean);
+}
+
+function showArchiveConflict(latest) {
+  if (!editingFrame) return;
+  const current = editingFrame;
+  current.form.querySelector('[data-latest-frame]')?.remove();
+  current.conflicted = true;
+  const comparison = studioElement('div', 'studio-form');
+  comparison.dataset.latestFrame = '';
+  comparison.append(studioElement('p', 'studio-hint', 'This photograph changed in another window. Your edits are still here.'));
+  for (const [field, label] of [['title', 'Title'], ['location', 'Location'], ['alt', 'Caption']]) {
+    comparison.append(studioElement('p', 'studio-hint', label + ': ' + (latest[field] || '—')));
   }
-  if (editingFrame) {
-    const saved = archivePhotos.find(item => item.id === editingFrame.id);
-    const dirty = saved && Array.from(new FormData(editingFrame.form))
-      .some(([name, value]) => value.trim() !== saved[name]);
-    if (dirty) {
-      askStudioConfirmation('Discard unsaved details?',
-        'Opening another photograph will discard the current edits.', 'Discard edits', () => showFrameEditor(photo));
-      return;
-    }
-  }
-  showFrameEditor(photo);
+  comparison.append(studioRowButton('Keep my edits against this version', '', () => {
+    current.revision = latest.revision;
+    current.original = latest;
+    current.conflicted = false;
+    comparison.remove();
+    syncStudioControls();
+    current.save.focus();
+  }));
+  current.form.append(comparison);
 }
 
 async function saveStudioFrame(id, payload) {
-  if (!token || !apiBase || studioBusy) return;
+  if (!token || !apiBase || studioBusy || editingFrame?.id !== id || editingFrame.conflicted || archiveState !== 'ready') return;
   beginStudioOperation(studioArchiveTitle);
-  setStudioStatus('Saving photograph details…', 'neutral', 'frame');
+  setStudioStatus('Saving photograph details…', 'neutral', 'archive');
   try {
     const { frame } = await request('/frames/' + encodeURIComponent(id), {
       method: 'PATCH',
@@ -1924,7 +2222,7 @@ async function saveStudioFrame(id, payload) {
         Authorization: 'Bearer ' + token,
         'Content-Type': 'application/json'
       },
-      body: JSON.stringify(payload)
+      body: JSON.stringify(studioFeatures.revisions ? { ...payload, revision: editingFrame.revision } : payload)
     });
     const updated = toGalleryEntry(frame);
     const index = archivePhotos.findIndex(photo => photo.id === id);
@@ -1941,25 +2239,29 @@ async function saveStudioFrame(id, payload) {
     }
     editingFrame = undefined;
     renderStudioArchive();
-    setStudioStatus('Photograph details saved.', 'ok', 'frame');
+    setStudioStatus('Photograph details saved.', 'ok', 'archive');
   } catch (error) {
     if (error.status === 401) sessionExpired = true;
-    else setStudioStatus(studioRequestError(error, 'Could not save the photograph details. Check your connection and try again.'), 'error', 'frame');
+    else if (error.status === 409 && error.data?.frame) {
+      showArchiveConflict(error.data.frame);
+      setStudioStatus('Review the latest saved details before trying again.', 'error', 'archive');
+    }
+    else setStudioStatus(studioRequestError(error, 'Could not save the photograph details. Check your connection and try again.'), 'error', 'archive');
   } finally {
     endStudioOperation();
     if (document.activeElement === studioArchiveTitle) {
       if (editingFrame?.id === id) editingFrame.form.elements.title.focus({ preventScroll: true });
-      else focusArchiveAction(id);
+      else studioArchiveEdit.focus({ preventScroll: true });
     }
   }
 }
 
 async function deleteStudioFrame(id) {
-  if (!token || !apiBase || studioBusy) return;
+  if (!token || !apiBase || studioBusy || archiveState !== 'ready') return;
   const index = archivePhotos.findIndex(photo => photo.id === id);
   let nextFocusId = id;
   beginStudioOperation(studioArchiveTitle);
-  setStudioStatus('Deleting photograph…', 'neutral', 'frame');
+  setStudioStatus('Deleting photograph…', 'neutral', 'archive');
   try {
     await request('/frames/' + encodeURIComponent(id), {
       method: 'DELETE',
@@ -1971,15 +2273,18 @@ async function deleteStudioFrame(id) {
     if (state.view === 'detail' && state.selectedId === id) closePhotoDetailToGallery();
     renderStackDOM();
     renderGalleryStageDOM();
-    renderStudioArchive();
     nextFocusId = archivePhotos[Math.min(index, archivePhotos.length - 1)]?.id;
-    setStudioStatus('Photograph deleted from the archive.', 'ok', 'frame');
+    if (selectedArchiveId === id) selectedArchiveId = nextFocusId;
+    studioArchiveLayout.removeAttribute('data-detail');
+    if (lastPublishedId === id) lastPublishedId = undefined;
+    renderStudioArchive();
+    setStudioStatus('Photograph deleted from the archive.', 'ok', 'archive');
   } catch (error) {
     if (error.status === 401) sessionExpired = true;
-    else setStudioStatus(studioRequestError(error, 'Could not delete the photograph. Check your connection and try again.'), 'error', 'frame');
+    else setStudioStatus(studioRequestError(error, 'Could not delete the photograph. Check your connection and try again.'), 'error', 'archive');
   } finally {
     endStudioOperation();
-    if (document.activeElement === studioArchiveTitle) focusArchiveAction(nextFocusId, nextFocusId === id ? 'delete' : 'edit');
+    if (document.activeElement === studioArchiveTitle) focusArchivePhoto(nextFocusId);
   }
 }
 
@@ -1998,6 +2303,7 @@ async function request(path, { timeoutMs = 20000, signal, ...options } = {}) {
     if (!response.ok || !data) {
       const error = new Error(data?.error || data?.message || 'The archive is temporarily unavailable. Try again.');
       error.status = response.status;
+      error.data = data;
       throw error;
     }
     return data;
@@ -2044,7 +2350,8 @@ async function loadPhotos() {
 
     // Preserve Studio changes made while the initial archive pages were loading.
     const fetchedPhotos = collected.filter(frame => !loadingArchiveChanges.has(String(frame.id))).map(toGalleryEntry);
-    archivePhotos = [...archivePhotos, ...fetchedPhotos];
+    const localChanges = archivePhotos.filter(photo => !photo.remote || loadingArchiveChanges.has(photo.id));
+    archivePhotos = [...localChanges, ...fetchedPhotos];
     renderStackDOM();
     renderGalleryStageDOM();
     archiveState = 'ready';
@@ -2054,6 +2361,7 @@ async function loadPhotos() {
   } finally {
     loadingArchiveChanges = undefined;
     renderStudioArchive();
+    syncStudioControls();
   }
 }
 
@@ -2062,42 +2370,34 @@ studioArchiveRetry.addEventListener('click', () => {
   loadPhotos();
 });
 
-function lockStudio(message = '', { preserveDrafts = false } = {}) {
+function expireStudioSession() {
   clearTimeout(sessionTimer);
   sessionExpired = false;
-  resumeStudioDrafts = preserveDrafts;
+  resumeStudioDrafts = true;
   token = '';
   if (studioConfirm.open) studioConfirm.close();
   confirmStudioAction = undefined;
-  if (!preserveDrafts) {
-    editingFrame = undefined;
-    upload.reset();
-    uploadDetailsEl.open = false;
-    clearUploadQueue();
-    setStudioStatus('', 'neutral', 'copy');
-    setStudioStatus('', 'neutral', 'frame');
-    renderStudioArchive();
-  }
-  studioTabs.hidden = studioWorkspace.hidden = lockButton.hidden = true;
+  studioTabs.hidden = studioWorkspace.hidden = true;
   signIn.hidden = false;
   studioScroll.scrollTop = 0;
-  setStudioStatus(message, message ? 'error' : 'neutral', 'unlock');
+  setStudioStatus('Session expired. Unlock Studio to continue.', 'error', 'unlock');
   if (studio.open) password.focus({ preventScroll: true });
 }
 
 function unlockStudioUI() {
   if (!resumeStudioDrafts) {
     loadWordsDraft(activeCopy);
-    setStudioTab('copy');
+    setStudioTab('frame');
   }
   resumeStudioDrafts = false;
   signIn.hidden = true;
-  studioTabs.hidden = studioWorkspace.hidden = lockButton.hidden = false;
+  studioTabs.hidden = studioWorkspace.hidden = false;
   studioScroll.scrollTop = 0;
   syncStudioControls();
   updateStudioStatus();
   if (activeStudioTab === 'copy') copyTextInput.focus();
-  else studioSections.frame.tab.focus();
+  else studioSections[activeStudioTab].tab.focus();
+  loadSampleQueue();
 }
 
 function openStudio(opener) {
@@ -2123,7 +2423,14 @@ studio.addEventListener('close', () => {
   opener?.focus({ preventScroll: true });
 });
 
-lockButton.addEventListener('click', () => lockStudio());
+window.addEventListener('offline', () => {
+  syncUploadControls();
+  setStudioStatus('You are offline. The queue is still here.', 'error', 'frame');
+});
+window.addEventListener('online', () => {
+  syncUploadControls();
+  setStudioStatus('Connection restored.', 'ok', 'frame');
+});
 password.addEventListener('input', () => {
   if (password.getAttribute('aria-invalid') === 'true') password.removeAttribute('aria-invalid');
   setStudioStatus('', 'neutral', 'unlock');
@@ -2162,7 +2469,7 @@ signIn.addEventListener('submit', async event => {
     token = session.token;
     sessionTimer = setTimeout(() => {
       if (studioBusy) sessionExpired = true;
-      else lockStudio('Session expired. Unlock Studio to continue.', { preserveDrafts: true });
+      else expireStudioSession();
     }, session.expiresIn * 1000);
     resetSignIn();
     unlockStudioUI();
@@ -2215,10 +2522,72 @@ async function prepareFile(file) {
   throw new Error('This photograph could not be resized. Try exporting it as a JPEG under 4 MB.');
 }
 
+async function loadSampleQueue() {
+  if (!studioFeatures.localPreview || sampleQueueLoaded || !new URLSearchParams(location.search).has('sample')) return;
+  sampleQueueLoaded = true;
+  const session = token;
+  try {
+    const files = await Promise.all(['evening-road.jpg', 'city-at-dusk.jpg'].map(async name => {
+      const response = await fetch(apiBase + '/samples/' + name);
+      if (!response.ok) throw new Error('Could not load the preview sample.');
+      const image = await response.blob();
+      return new File([image], name, { type: image.type });
+    }));
+    if (token === session) addUploadFiles(files);
+  } catch (error) {
+    if (token === session) setStudioStatus(error.message, 'error', 'frame');
+  }
+}
+
+function registerPublishedFrame(frame) {
+  const photo = toGalleryEntry(frame);
+  lastPublishedId = photo.id;
+  if (archivePhotos.some(item => item.id === photo.id)) return;
+  archivePhotos.unshift(photo);
+  loadingArchiveChanges?.add(photo.id);
+  renderStackDOM();
+  renderGalleryStageDOM();
+  renderStudioArchive();
+}
+
+async function checkQueuedPublication(entry) {
+  if (!token || studioBusy || !entry.unknown) return;
+  if (!studioFeatures.publicationLookup) {
+    await loadPhotos();
+    setStudioStatus('Check the refreshed archive. This server cannot confirm the original request.', 'neutral', 'frame');
+    return;
+  }
+  beginStudioOperation(uploadIssues);
+  setStudioStatus('Checking ' + entry.file.name + '…', 'neutral', 'frame');
+  try {
+    const result = await request('/publications/' + encodeURIComponent(entry.requestId), {
+      headers: { Authorization: 'Bearer ' + token }
+    });
+    if (result.status === 'published' && result.frame?.id) {
+      registerPublishedFrame(result.frame);
+      removeUploadEntry(entry);
+      setStudioStatus('Publication confirmed for ' + entry.file.name + '.', 'ok', 'frame');
+    } else if (result.status === 'not-published') {
+      entry.unknown = false;
+      entry.error = 'Confirmed: this photograph was not published. You can retry.';
+      setStudioStatus(entry.error, 'neutral', 'frame');
+    } else {
+      setStudioStatus('The result is still unconfirmed. Try checking again later.', 'neutral', 'frame');
+    }
+  } catch (error) {
+    if (error.status === 401) sessionExpired = true;
+    else setStudioStatus('Could not check the result. The photograph is still unconfirmed.', 'error', 'frame');
+  } finally {
+    endStudioOperation();
+    renderUploadQueue();
+    if (studio.open && token) (uploadIssues.querySelector('button') || (uploadFiles.length ? uploadAdd : uploadChoose)).focus();
+  }
+}
+
 function updateUploadProgress(batch, phase) {
   uploadMeter.max = batch.total;
   uploadMeter.value = batch.finished;
-  uploadProgressText.textContent = phase + ' ' + (batch.finished + 1) + ' of ' + batch.total +
+  uploadProgressText.textContent = phase + ' ' + batch.currentName + ' · ' + (batch.finished + 1) + ' of ' + batch.total +
     ' · ' + batch.finished + ' finished';
   setStudioStatus(phase + ' photograph ' + (batch.finished + 1) + ' of ' + batch.total + '…', 'neutral', 'frame');
 }
@@ -2233,11 +2602,12 @@ uploadStop.addEventListener('click', () => {
 
 upload.addEventListener('submit', async event => {
   event.preventDefault();
-  if (!token || !apiBase || studioBusy || !uploadFiles.length) return;
+  if (!token || publishButton.disabled) return;
 
-  const files = [...uploadFiles];
-  const metadata = uploadMetadata.map(([field, input]) => [field, input.value.trim()]);
-  const batch = { total: files.length, finished: 0, published: 0, failed: 0, stop: false };
+  const files = uploadFiles.filter(readyToPublish);
+  const batch = { total: files.length, finished: 0, published: 0, failed: 0, unconfirmed: 0, stop: false };
+  uploadPaused = false;
+  lastPublishedId = undefined;
   uploadBatch = batch;
   beginStudioOperation();
   uploadProgress.focus({ preventScroll: true });
@@ -2246,6 +2616,7 @@ upload.addEventListener('submit', async event => {
       if (batch.stop || sessionExpired) break;
       entry.error = '';
       entry.status = 'Preparing…';
+      batch.currentName = entry.file.name;
       renderUploadQueue();
       updateUploadProgress(batch, 'Preparing');
       let phase = 'prepare';
@@ -2257,7 +2628,8 @@ upload.addEventListener('submit', async event => {
         }
         phase = 'publish';
         const form = new FormData();
-        for (const [field, value] of metadata) form.set(field, value);
+        for (const [field, value] of Object.entries(entry.metadata)) form.set(field, value.trim());
+        if (studioFeatures.publicationLookup) form.set('requestId', entry.requestId);
         form.set('image', image, 'photograph');
         entry.status = 'Publishing…';
         renderUploadQueue();
@@ -2269,14 +2641,7 @@ upload.addEventListener('submit', async event => {
           timeoutMs: 45000
         });
         if (!frame?.id) throw new Error('Missing photograph in publish response.');
-        const photo = toGalleryEntry(frame);
-        if (!archivePhotos.some(item => item.id === photo.id)) {
-          archivePhotos.unshift(photo);
-          loadingArchiveChanges?.add(photo.id);
-          renderStackDOM();
-          renderGalleryStageDOM();
-          renderStudioArchive();
-        }
+        registerPublishedFrame(frame);
         entry.status = 'Published';
         batch.published++;
       } catch (error) {
@@ -2285,9 +2650,16 @@ upload.addEventListener('submit', async event => {
           sessionExpired = true;
           break;
         }
-        entry.error = phase === 'prepare' ? error.message
-          : studioRequestError(error, 'Could not publish this photograph. Check your connection and try again.');
-        batch.failed++;
+        if (phase === 'publish' && (!error.status || error.status >= 500 || error.status === 409)) {
+          entry.unknown = true;
+          entry.error = 'Could not confirm publication. Check status before retrying.';
+          batch.unconfirmed++;
+        } else {
+          entry.needsReplacement = phase === 'prepare' || [413, 422].includes(error.status);
+          entry.error = phase === 'prepare' ? error.message
+            : studioRequestError(error, 'Could not publish this photograph. Check your connection and try again.');
+          batch.failed++;
+        }
       }
       batch.finished++;
     }
@@ -2300,26 +2672,40 @@ upload.addEventListener('submit', async event => {
       uploadDetailsEl.open = false;
     }
     uploadBatch = undefined;
+    uploadPaused = batch.stop && uploadFiles.some(readyToPublish);
     renderUploadQueue();
     endStudioOperation();
     if (token) {
       const summary = batch.published ? 'Published ' + photographCount(batch.published) + '. ' : '';
-      if (batch.failed) {
-        setStudioStatus(summary + batch.failed + ' failed. Review the queue and try again.', 'error', 'frame');
+      if (batch.failed || batch.unconfirmed) {
+        const outcomes = [batch.failed && batch.failed + ' failed', batch.unconfirmed && batch.unconfirmed + ' unconfirmed']
+          .filter(Boolean).join(' · ');
+        setStudioStatus(summary + outcomes + '. Review the queue.', 'error', 'frame');
       } else if (batch.stop && uploadFiles.length) {
         setStudioStatus(summary + 'Publishing stopped. Remaining photographs are queued.', 'neutral', 'frame');
       } else if (batch.published) {
         setStudioStatus(summary.trim(), 'ok', 'frame');
       }
-      if (shouldRestoreFocus) (uploadFiles.length ? publishButton : uploadImageInput).focus();
+      if (shouldRestoreFocus) {
+        const recovery = uploadIssues.querySelector('button');
+        const next = !publishButton.disabled ? publishButton : recovery || (uploadFiles.length ? uploadAdd : uploadChoose);
+        next.focus();
+      }
     }
   }
 });
 
 byId('upload-local-hint').hidden = Boolean(apiBase);
 loadWordsDraft(activeCopy);
+renderUploadQueue();
 renderStudioArchive();
 
 if (apiBase && worksHidden) {
   loadPhotos();
 }
+
+function openStudioFromLink() {
+  if (location.hash === '#studio') openStudio(eggDot || lampHandle);
+}
+window.addEventListener('hashchange', openStudioFromLink);
+openStudioFromLink();

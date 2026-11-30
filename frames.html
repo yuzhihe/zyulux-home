@@ -19,8 +19,8 @@
     })();
   </script>
   <link rel="preload" href="./assets/fraunces-latin.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="./assets/frames.css?v=f6bbef3da3">
-  <script type="module" src="./assets/frames.js?v=940a03d258"></script>
+  <link rel="stylesheet" href="./assets/frames.css?v=c6b798cc41">
+  <script type="module" src="./assets/frames.js?v=9843b26e61"></script>
 </head>
 <body>
   <div class="lamp-pull" id="lamp-pull">
@@ -141,15 +141,18 @@
     <div class="studio-shell">
       <header class="studio-header">
         <h2 id="studio-title" class="studio-title">Studio</h2>
-        <div class="studio-header__actions">
-          <button class="studio-secondary" id="sign-out" type="button" hidden>Lock</button>
-          <form method="dialog"><button class="studio-secondary" type="submit">Close</button></form>
-        </div>
-        <div class="studio-tabs" id="studio-tabs" role="tablist" aria-label="Studio sections" hidden>
-          <button type="button" class="studio-tab" role="tab" id="tab-copy" aria-selected="true" aria-controls="studio-panel-copy">Words</button>
-          <button type="button" class="studio-tab" role="tab" id="tab-frame" aria-selected="false" aria-controls="studio-panel-frame" tabindex="-1">Photographs</button>
-        </div>
+        <form method="dialog">
+          <button class="studio-secondary studio-close" type="submit" aria-label="Close">
+            <span aria-hidden="true">×</span>
+          </button>
+        </form>
       </header>
+
+      <div class="studio-tabs" id="studio-tabs" role="tablist" aria-label="Studio sections" hidden>
+        <button type="button" class="studio-tab" role="tab" id="tab-frame" aria-selected="true" aria-controls="studio-panel-frame">Upload</button>
+        <button type="button" class="studio-tab" role="tab" id="tab-archive" aria-selected="false" aria-controls="studio-panel-archive" tabindex="-1">Published</button>
+        <button type="button" class="studio-tab" role="tab" id="tab-copy" aria-selected="false" aria-controls="studio-panel-copy" tabindex="-1">Words</button>
+      </div>
 
       <div class="studio-scroll" id="studio-scroll">
         <form id="sign-in" class="studio-form" aria-labelledby="studio-title">
@@ -163,91 +166,143 @@
         </form>
 
         <div id="studio-workspace" hidden>
-          <section id="studio-panel-copy" role="tabpanel" aria-labelledby="tab-copy" tabindex="0">
-            <form id="copy-form" class="studio-form">
-              <div class="studio-field">
-                <label for="copy-text">Gallery lines</label>
-                <textarea id="copy-text" rows="5" maxlength="600" required spellcheck="false" aria-describedby="copy-text-hint"></textarea>
-                <p class="studio-hint" id="copy-text-hint">Select words in the lines to use them as the trigger.</p>
-              </div>
-              <div class="studio-field">
-                <div class="studio-field__head">
-                  <label for="copy-trigger">Album trigger phrase</label>
-                  <button type="button" class="studio-secondary" id="use-selection-btn" disabled>Use selection</button>
-                </div>
-                <input id="copy-trigger" type="text" maxlength="120" required spellcheck="false" aria-describedby="copy-trigger-hint">
-                <p class="studio-hint" id="copy-trigger-hint" aria-live="polite">Use a phrase from a single line to open the album.</p>
-              </div>
-              <div class="studio-copy-preview">
+          <section id="studio-panel-copy" role="tabpanel" aria-labelledby="tab-copy" tabindex="0" hidden>
+            <div class="studio-layout">
+              <div class="studio-stage studio-stage--words">
                 <h3>Gallery preview</h3>
-                <p id="copy-preview"></p>
+                <div class="studio-copy-preview">
+                  <img src="./assets/frames/cloud-sea-avatar.webp" alt="" width="32" height="32">
+                  <p id="copy-preview"></p>
+                </div>
               </div>
-              <div class="studio-actions">
-                <button class="studio-submit" type="submit">Save lines</button>
-                <button class="studio-secondary" id="copy-reset" type="button">Restore defaults</button>
-              </div>
-            </form>
+              <form id="copy-form" class="studio-form studio-work">
+                <div class="studio-field">
+                  <label for="copy-text">Gallery lines</label>
+                  <textarea id="copy-text" rows="5" maxlength="600" required spellcheck="false" aria-describedby="copy-text-hint"></textarea>
+                  <p class="studio-hint" id="copy-text-hint">Select words in the lines to use them as the trigger.</p>
+                </div>
+                <div class="studio-field">
+                  <div class="studio-field__head">
+                    <label for="copy-trigger">Album trigger phrase</label>
+                    <button type="button" class="studio-secondary" id="use-selection-btn" disabled>Use selection</button>
+                  </div>
+                  <input id="copy-trigger" type="text" maxlength="120" required spellcheck="false" aria-describedby="copy-trigger-hint">
+                  <p class="studio-hint" id="copy-trigger-hint" aria-live="polite">Use a phrase from a single line to open the album.</p>
+                </div>
+                <div class="studio-actions">
+                  <button class="studio-submit" type="submit">Save lines</button>
+                  <button class="studio-secondary" id="copy-reset" type="button">Restore defaults</button>
+                </div>
+              </form>
+            </div>
           </section>
 
-          <section id="studio-panel-frame" role="tabpanel" aria-labelledby="tab-frame" tabindex="0" hidden>
-            <form id="upload" class="studio-form">
-              <div class="studio-field">
-                <div class="studio-file">
-                  <input id="upload-image" class="studio-file__input" type="file" accept="image/jpeg,image/png,image/webp,image/avif,image/heic,image/heif,.heic,.heif" multiple aria-labelledby="upload-file-label" aria-describedby="upload-file-hint">
-                  <label for="upload-image" class="studio-file__drop" id="upload-file-drop">
-                    <span id="upload-file-label">Choose or drop photographs</span>
-                    <span class="studio-hint" id="upload-file-hint">JPEG, PNG, WebP, AVIF or HEIC/HEIF. Studio resizes supported images when needed.</span>
-                  </label>
+          <section id="studio-panel-frame" role="tabpanel" aria-labelledby="tab-frame" tabindex="0">
+            <div class="studio-layout">
+              <div class="studio-stage" id="upload-file-drop">
+                <div class="studio-photo-view">
+                  <div class="studio-photo-view__empty" id="upload-empty">
+                    <button type="button" class="studio-submit" id="upload-choose">Choose photographs</button>
+                    <p class="studio-hint">or drop files here</p>
+                  </div>
+                  <div class="studio-photo-view__image" id="upload-preview" hidden>
+                    <img id="upload-preview-img" alt="" decoding="async">
+                    <p class="studio-hint" id="upload-image-unavailable" hidden>Preview unavailable for this file.</p>
+                  </div>
                 </div>
-                <div id="upload-selection" hidden>
+                <p class="studio-hint studio-photo-formats" id="upload-file-hint">JPEG, PNG, WebP, AVIF or HEIC/HEIF when supported by your browser.</p>
+                <div class="studio-preview-meta" id="upload-selection" hidden>
+                  <div>
+                    <strong id="upload-preview-name"></strong>
+                    <p class="studio-hint" id="upload-preview-status"></p>
+                  </div>
+                  <div class="studio-remove-action">
+                    <button type="button" class="studio-secondary studio-remove-icon" id="upload-remove" aria-label="Remove from queue">
+                      <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.7"
+                        stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5m4-5v5"/>
+                      </svg>
+                    </button>
+                    <span class="studio-remove-hint" aria-hidden="true">Remove from queue</span>
+                  </div>
+                </div>
+                <ul class="studio-queue-strip" id="upload-queue" aria-label="Queued photographs" role="list" hidden></ul>
+                <div class="studio-actions studio-queue-tools" id="upload-queue-tools" hidden>
+                  <button type="button" class="studio-secondary studio-add" id="upload-add" aria-describedby="upload-file-hint">+ Add photographs</button>
+                  <button type="button" class="studio-secondary" id="upload-file-clear" hidden>Clear queue</button>
+                </div>
+              </div>
+              <div class="studio-work">
+                <form id="upload" class="studio-form">
                   <div class="studio-list-head">
-                    <h3 id="upload-summary"></h3>
-                    <button type="button" class="studio-secondary" id="upload-file-clear">Clear queue</button>
+                    <h3 id="upload-summary">Ready to publish</h3>
+                    <input id="upload-image" type="file" accept="image/jpeg,image/png,image/webp,image/avif,image/heic,image/heif,.heic,.heif" multiple hidden>
+                    <input id="upload-replacement" type="file" accept="image/jpeg,image/png,image/webp,image/avif,image/heic,image/heif,.heic,.heif" hidden>
                   </div>
-                  <ul class="studio-list" id="upload-queue" aria-label="Queued photographs" role="list"></ul>
-                </div>
-              </div>
-
-              <details class="studio-details" id="upload-details">
-                <summary class="studio-details__summary">Photograph details <span class="studio-hint">Optional</span></summary>
-                <div class="studio-details__body">
-                  <p class="studio-hint" id="upload-details-hint" hidden>These details apply to every photograph in the queue.</p>
-                  <div class="studio-field-row">
-                    <div class="studio-field">
-                      <label for="upload-title">Title</label>
-                      <input id="upload-title" type="text" placeholder="Mount Temple" maxlength="100">
+                  <p class="studio-hint" id="upload-empty-message">No photographs queued.</p>
+                  <ul class="studio-list studio-queue-issues" id="upload-issues" aria-label="Queue issues" tabindex="-1" hidden></ul>
+                  <details class="studio-details" id="upload-details">
+                    <summary class="studio-details__summary">Photograph details <span class="studio-hint">Optional</span></summary>
+                    <div class="studio-details__body">
+                      <p class="studio-hint" id="upload-details-hint"></p>
+                      <div class="studio-field-row">
+                        <div class="studio-field">
+                          <label for="upload-title">Title</label>
+                          <input id="upload-title" type="text" placeholder="Mount Temple" maxlength="100">
+                        </div>
+                        <div class="studio-field">
+                          <label for="upload-location">Location</label>
+                          <input id="upload-location" type="text" placeholder="Alberta, Canada" maxlength="100">
+                        </div>
+                      </div>
+                      <div class="studio-field">
+                        <label for="upload-alt">Caption / image description</label>
+                        <textarea id="upload-alt" class="studio-textarea--compact" rows="2" maxlength="240"></textarea>
+                      </div>
                     </div>
-                    <div class="studio-field">
-                      <label for="upload-location">Location</label>
-                      <input id="upload-location" type="text" placeholder="Alberta, Canada" maxlength="100">
-                    </div>
+                  </details>
+
+                  <div class="studio-actions">
+                    <button class="studio-submit" type="submit" disabled>Publish photograph</button>
+                    <button class="studio-secondary" id="upload-stop" type="button" hidden>Stop after current</button>
+                    <button class="studio-secondary" id="upload-view-published" type="button" hidden>View published</button>
                   </div>
-                  <div class="studio-field">
-                    <label for="upload-alt">Caption</label>
-                    <textarea id="upload-alt" class="studio-textarea--compact" rows="2" maxlength="240"></textarea>
+                  <div class="studio-progress" id="upload-progress" tabindex="-1" hidden>
+                    <label for="upload-meter" id="upload-progress-text"></label>
+                    <progress id="upload-meter" value="0" max="1"></progress>
                   </div>
+                  <p class="studio-hint" id="upload-local-hint" hidden>Local preview. Publishing requires a connection to the archive.</p>
+                </form>
+              </div>
+            </div>
+          </section>
+
+          <section id="studio-panel-archive" role="tabpanel" aria-labelledby="tab-archive" tabindex="0" hidden>
+            <div class="studio-layout studio-layout--archive" id="studio-archive-layout">
+              <section class="studio-stage studio-archive" aria-labelledby="studio-archive-title">
+                  <div class="studio-list-head">
+                    <h3 id="studio-archive-title" tabindex="-1">Published <span id="studio-archive-count"></span></h3>
+                    <button class="studio-secondary" id="studio-archive-retry" type="button" hidden>Retry</button>
+                  </div>
+                  <p class="studio-hint" id="studio-archive-empty"></p>
+                  <ul class="studio-list" id="studio-archive-list" aria-labelledby="studio-archive-title" role="list"></ul>
+              </section>
+              <section class="studio-work studio-archive-detail" aria-label="Published photograph details">
+                <div class="studio-form" id="studio-archive-selection" hidden>
+                  <button type="button" id="studio-archive-back" class="studio-secondary">← Back to photographs</button>
+                  <figure class="studio-archive-preview">
+                    <img id="studio-archive-image" decoding="async" alt="">
+                    <p class="studio-hint" id="studio-archive-unavailable" hidden>Preview unavailable.</p>
+                  </figure>
+                  <div class="studio-list-head">
+                    <h3 id="studio-archive-photo-title" tabindex="-1"></h3>
+                    <button type="button" id="studio-archive-edit" class="studio-submit">Edit details</button>
+                  </div>
+                  <p class="studio-hint" id="studio-archive-caption"></p>
+                  <div id="studio-archive-editor" hidden></div>
                 </div>
-              </details>
-
-              <div class="studio-actions">
-                <button class="studio-submit" type="submit" disabled>Publish photograph</button>
-                <button class="studio-secondary" id="upload-stop" type="button" hidden>Stop after current</button>
-              </div>
-              <div class="studio-progress" id="upload-progress" tabindex="-1" hidden>
-                <label for="upload-meter" id="upload-progress-text"></label>
-                <progress id="upload-meter" value="0" max="1"></progress>
-              </div>
-              <p class="studio-hint" id="upload-local-hint" hidden>Local preview. Publishing requires a connection to the archive.</p>
-            </form>
-
-            <section class="studio-archive" aria-labelledby="studio-archive-title">
-              <div class="studio-list-head">
-                <h3 id="studio-archive-title" tabindex="-1">Published <span id="studio-archive-count"></span></h3>
-                <button class="studio-secondary" id="studio-archive-retry" type="button" hidden>Retry</button>
-              </div>
-              <p class="studio-hint" id="studio-archive-empty"></p>
-              <ul class="studio-list" id="studio-archive-list" aria-labelledby="studio-archive-title" role="list"></ul>
-            </section>
+              </section>
+            </div>
           </section>
         </div>
       </div>
@@ -258,7 +313,10 @@
     <dialog class="studio-confirm" id="studio-confirm" aria-labelledby="studio-confirm-title" aria-describedby="studio-confirm-message">
       <form method="dialog">
         <h3 id="studio-confirm-title"></h3>
-        <p id="studio-confirm-message"></p>
+        <div class="studio-confirm__description">
+          <img id="studio-confirm-image" alt="" width="52" height="52" hidden>
+          <p id="studio-confirm-message"></p>
+        </div>
         <div class="studio-actions">
           <button class="studio-secondary" type="submit" value="cancel" autofocus>Cancel</button>
           <button class="studio-submit studio-danger" id="studio-confirm-action" type="submit" value="confirm"></button>
