@@ -10,4 +10,5 @@ frontend:
       - index.html
       - frames.html
       - lost.html
+      - favicon.ico
       - assets/**/*
