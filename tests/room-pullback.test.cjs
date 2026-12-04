@@ -4,8 +4,8 @@ const fs=require('node:fs');
 const vm=require('node:vm');
 const path=require('node:path');
 const html=fs.readFileSync(path.join(__dirname,'../index.html'),'utf8');
-const {computePullback:compute,computeStory,storyLayout,buildPullbackKeyframes,buildActKeyframes}=vm.runInNewContext(html.slice(html.indexOf('function computePullback('),
-  html.indexOf('// END pull-back geometry'))+';({computePullback,computeStory,storyLayout,buildPullbackKeyframes,buildActKeyframes})');
+const {computePullback:compute,computeStory,storyLayout,buildPullbackKeyframes,buildActKeyframes,compactTrack}=vm.runInNewContext(html.slice(html.indexOf('function computePullback('),
+  html.indexOf('// END pull-back geometry'))+';({computePullback,computeStory,storyLayout,buildPullbackKeyframes,buildActKeyframes,compactTrack})');
 const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-8,`${a} should equal ${b}`);
 for(const [width,height] of [[375,667],[390,844],[768,1024],[1366,768],[1440,900],
   [2560,1080],[844,390],[1920,440],[3440,1440]]){
@@ -150,4 +150,13 @@ test('ScrollTimeline keyframes preserve endpoints, strict offsets, and act light
   near(act3.mask[0].opacity,1);
   near(act3.mask.at(-1).opacity,0);
   near(act1.exposure.at(-1).opacity,0);
+});
+
+test('scroll tracks remove only interior samples from identical runs',()=>{
+  const track=[
+    [0,'translateY(0px)',0],[.1,'translateY(0px)',0],[.2,'translateY(0px)',0],
+    [.3,'translateY(0px)',1],[.4,'translateY(0px)',1],[.5,'translateY(0px)',1],
+    [.6,'translateY(4px)',1],[.7,'translateY(4px)',1],[1,'translateY(4px)',1],
+  ].map(([offset,transform,opacity])=>({offset,transform,opacity}));
+  assert.deepEqual(Array.from(compactTrack(track)),[track[0],track[2],track[3],track[5],track[6],track[8]]);
 });

@@ -11,7 +11,7 @@ Static frontend hosted on AWS Amplify (us-west-2). Anything merged into `master`
 
 ## Menu animation
 
-The enhanced path keeps the photo at a fixed layout size and animates its uniform transform and a rounded clipping window. Cover cropping, the separate 420 ms card / 500 ms zoom timings with quintic ease-out (`cubic-bezier(.22,1,.36,1)`), and CSS transition reversal shortening are preserved. Keyframes use a subpixel interpolation tolerance and are reused for full transitions at the same dimensions and pixel ratio. There is no JavaScript frame loop or layout read on menu toggles. Layout is measured at initialization and when viewport or image dimensions change.
+The enhanced path keeps the photo and video at a fixed layout size. Four Web Animations tracks move the card center, scale the media to cover, zoom around the moving center, and clip the rounded card. The browser evaluates `cubic-bezier(.22,1,.36,1)` for the separate 420 ms card and 500 ms zoom. The cover track adds a keyframe when the limiting dimension switches between width and height. Reversals shorten as in CSS transitions, and a resize during playback preserves the remainder of the same easing curve. Layout is measured at initialization and when viewport or image dimensions change. Menu toggles perform no layout reads or per-frame JavaScript.
 
 Filter and navigation transitions remain native CSS. Reduced-motion preferences and browsers without the required APIs use the original CSS animation. If the image loads during a fallback transition, enhancement waits until that transition has finished.
 

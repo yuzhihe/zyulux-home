@@ -11,16 +11,17 @@ function fixture(W=390,H=844,dpr=1) {
   const records=[],listeners=new Map(),classes=new Set();let reads=0,observer,removed=false;
   const viewport={W,H};
   const style=()=>({removeProperty(key){delete this[key.replace(/-([a-z])/g,(_,c)=>c.toUpperCase())];}});
-  const image={naturalWidth:W<=700?960:2200,naturalHeight:1464,style:style(),
+  const center={style:style()},zoom={style:style(),parentElement:center};
+  const image={naturalWidth:W<=700?960:2200,naturalHeight:1464,style:style(),parentElement:zoom,
     addEventListener:(name,fn)=>listeners.set(name,fn),removeEventListener:name=>listeners.delete(name)};
   const landscape={style:style()};
-  const animate=(frames,options)=>{
-    const animation={frames,options,startTime:document.timeline.currentTime,
+  function animate(frames,options){
+    const animation={target:this,frames,options,startTime:document.timeline.currentTime,
       get currentTime(){return document.timeline.currentTime-this.startTime;},
       cancelled:false,cancel(){this.cancelled=true;}};
     records.push(animation);return animation;
-  };
-  image.animate=landscape.animate=animate;
+  }
+  image.animate=landscape.animate=center.animate=zoom.animate=animate;
   const metrics={setAttribute(){},getBoundingClientRect(){reads++;
     const mobile=viewport.W<=700;
     const quantize=x=>Math.floor(x*64)/64;
@@ -35,36 +36,49 @@ function fixture(W=390,H=844,dpr=1) {
     ResizeObserver:class{constructor(fn){observer=this;this.callback=fn;}observe(){}disconnect(){this.disconnected=true;}}};
   const create=vm.runInNewContext(source+';createLandscapeMotion',context);
   const motion=create(stage,landscape,image,false);
-  return {motion,records,document,image,landscape,viewport,listeners,classes,
+  return {motion,records,document,image,landscape,center,zoom,viewport,listeners,classes,
+    active:()=>records.filter(a=>!a.cancelled),
     setDpr:value=>{context.window.devicePixelRatio=value;},
     resize:()=>observer.callback(),get reads(){return reads;},get removed(){return removed;}};
 }
 
-function easing(x) {
+function easing(x,[x1,y1,x2,y2]=[.22,1,.36,1]) {
   if(x<=0)return 0;if(x>=1)return 1;
   let a=0,b=1;
   for(let n=0;n<60;n++){
-    const t=(a+b)/2,v=3*(1-t)**2*t*.22+3*(1-t)*t*t*.36+t**3;
+    const t=(a+b)/2,v=3*(1-t)**2*t*x1+3*(1-t)*t*t*x2+t**3;
     if(v<x)a=t;else b=t;
   }
-  const t=(a+b)/2;return 1-(1-t)**3;
+  const t=(a+b)/2;return 3*(1-t)**2*t*y1+3*(1-t)*t*t*y2+t**3;
 }
+const numbers=s=>s.match(/-?\d*\.?\d+(?:e[+-]?\d+)?/gi).map(Number);
 function interpolate(animation,time,property) {
   const offset=Math.min(1,Math.max(0,time/animation.options.duration)),frames=animation.frames;
   let i=1;while(i<frames.length-1&&frames[i].offset<offset)i++;
-  const a=frames[i-1],b=frames[i],f=b.offset===a.offset?0:(offset-a.offset)/(b.offset-a.offset);
-  const nums=s=>s.match(/-?\d*\.?\d+(?:e[+-]?\d+)?/gi).map(Number);
-  const va=nums(a[property]),vb=nums(b[property]);
+  const a=frames[i-1],b=frames[i],linear=(offset-a.offset)/(b.offset-a.offset);
+  const f=a.easing?.startsWith('cubic-bezier') ? easing(linear,numbers(a.easing)) : linear;
+  const va=numbers(a[property]),vb=numbers(b[property]);
   return va.map((v,j)=>v+(vb[j]-v)*f);
+}
+function position(f,animations,time) {
+  const sample=(el,property)=> {
+    const animation=animations.find(a=>a.target===el);
+    return animation ? interpolate(animation,time,property) : numbers(el.style[property]);
+  };
+  const [x,y,s]=sample(f.image,'transform'),[cx,cy]=sample(f.center,'transform'),[z]=sample(f.zoom,'transform');
+  return [s*z*f.image.naturalWidth,s*z*f.image.naturalHeight,cx+z*x,cy+z*y,...sample(f.landscape,'clipPath')];
 }
 
 for(const [W,H,dpr] of [[375,667,3],[390,844,3],[412,915,2.625],[1363,936,1],[844,390,2]]) {
   test(`cover, crop and independent timing match the intended motion at ${W}x${H} DPR ${dpr}`,()=>{
     const f=fixture(W,H,dpr);f.motion.setOpen(true);
-    const [imageAnimation,clipAnimation]=f.records;
+    const [imageAnimation,centerAnimation,zoomAnimation,clipAnimation]=f.records;
     assert.equal(imageAnimation.options.duration,500);
     assert.equal(clipAnimation.options.duration,500);
-    assert.ok(imageAnimation.frames.length<1200,'keep keyframe preparation bounded');
+    assert.ok(imageAnimation.frames.length<=4,'the cover track only needs a keyframe at a change of fit axis');
+    assert.equal(centerAnimation.frames.length,3);
+    assert.equal(zoomAnimation.frames.length,2);
+    assert.equal(clipAnimation.frames.length,3);
     const iw=f.image.naturalWidth,ih=f.image.naturalHeight;
     const cw=Math.floor((W<=700?W-20:.7305*W-10)*64)/64;
     const ch=Math.floor((W<=700?.59*H-10:H-20)*64)/64;
@@ -72,62 +86,54 @@ for(const [W,H,dpr] of [[375,667,3],[390,844,3],[412,915,2.625],[1363,936,1],[84
     for(let time=0;time<=500;time+=.5){
       const g=easing(time/420),z=1+.055*easing(time/500),w=W+(cw-W)*g,h=H+(ch-H)*g;
       const k=Math.max(w/iw,h/ih),s=k*z,x=10*g,y=10*g,py=W<=700?.5:.52;
-      const expected=[s*iw,s*ih,x+w/2-s*iw/2,y+(1-z)*h/2+z*py*(h-k*ih)];
-      const m=interpolate(imageAnimation,time,'transform');
-      const actual=[m[0]*iw,m[3]*ih,m[4],m[5]];
-      const c=interpolate(clipAnimation,time,'clipPath');
-      const clipExpected=[y,W-x-w,H-y-h,x,8*g];
-      for(let i=0;i<4;i++)worst=Math.max(worst,Math.abs(actual[i]-expected[i]));
-      for(let i=0;i<5;i++)worst=Math.max(worst,Math.abs(c[i]-clipExpected[i]));
+      const expected=[s*iw,s*ih,x+w/2-s*iw/2,y+(1-z)*h/2+z*py*(h-k*ih),y,W-x-w,H-y-h,x,8*g];
+      const actual=position(f,f.records,time);
+      for(let i=0;i<expected.length;i++)worst=Math.max(worst,Math.abs(actual[i]-expected[i]));
     }
-    assert.ok(worst*dpr<.03,`maximum interpolation error ${worst*dpr} physical px`);
+    assert.ok(worst*dpr<.00001,`maximum interpolation error ${worst*dpr} physical px`);
     assert.equal(f.reads,2,'no layout reads while preparing or running a toggle');
   });
 }
 
-test('full transitions reuse keyframes until the viewport or pixel ratio changes',()=>{
+test('changing pixel ratio does not increase keyframes and a layout resize updates the crop',()=>{
   const f=fixture();
   const play=open=>{
     f.motion.setOpen(open);
-    const [image,clip]=f.records.slice(-2);
+    const active=f.active();
     f.document.timeline.currentTime+=500;
-    image.onfinish();
-    return [image.frames,clip.frames];
+    active[0].onfinish();
+    return active.map(a=>a.frames);
   };
   const initial=play(true);
   play(false);
   const repeat=play(true);
-  assert.equal(repeat[0],initial[0]);
-  assert.equal(repeat[1],initial[1]);
+  assert.deepEqual(repeat,initial);
   play(false);
   f.setDpr(3);
   const highDpr=play(true);
-  assert.notEqual(highDpr[0],initial[0]);
-  assert.notEqual(highDpr[1],initial[1]);
+  assert.deepEqual(highDpr,initial);
   play(false);
   f.viewport.W=412;
   f.resize();
   const resized=play(true);
-  assert.notEqual(resized[0],highDpr[0]);
-  assert.notEqual(resized[1],highDpr[1]);
+  assert.notDeepEqual(resized,highDpr);
 });
 
 test('rapid reversals start at the currently displayed position and cancel superseded work',()=>{
   const f=fixture();f.motion.setOpen(true);let currentTime=0;
   for(let i=0;i<60;i++){
-    const old=f.records.at(-2),oldClip=f.records.at(-1);
+    const old=f.active();
     const elapsed=20+[0,25,60,100,10][i%5];currentTime+=elapsed;
-    const oldPosition=interpolate(old,currentTime-old.startTime,'transform');
+    const oldPosition=position(f,old,currentTime-old[0].startTime);
     f.document.timeline.currentTime=currentTime;f.motion.setOpen(i%2!==0);
-    const next=f.records.at(-2),newPosition=interpolate(next,0,'transform');
-    // The outgoing keyframes approximate the exact trajectory within .025 px.
-    for(const j of [4,5])assert.ok(Math.abs(newPosition[j]-oldPosition[j])<.03);
-    assert.ok(old.cancelled&&oldClip.cancelled);
-    assert.ok(f.records.filter(a=>!a.cancelled).length<=2);
-    assert.ok(next.options.duration<=500);
+    const next=f.active(),newPosition=position(f,next,0);
+    for(let j=0;j<oldPosition.length;j++)assert.ok(Math.abs(newPosition[j]-oldPosition[j])<.00001);
+    assert.ok(old.every(a=>a.cancelled));
+    assert.ok(next.length<=4);
+    assert.ok(next[0].options.duration<=500);
   }
   assert.equal(f.reads,2,'rapid input never forces layout');
-  const current=f.records.at(-2);current.onfinish();
+  f.active()[0].onfinish();
   assert.equal(f.records.filter(a=>!a.cancelled).length,0);
 });
 
@@ -136,7 +142,7 @@ test('reversing before the browser starts playback does not jump ahead on the wa
   for(const animation of f.records)Object.defineProperty(animation,'currentTime',{get:()=>0});
   f.document.timeline.currentTime=450;f.motion.setOpen(false);
   assert.equal(f.image.style.transform,initial);
-  assert.equal(f.records.length,2,'an unstarted open can return directly to its displayed closed state');
+  assert.equal(f.records.length,4,'an unstarted open can return directly to its displayed closed state');
   assert.equal(f.records.filter(a=>!a.cancelled).length,0);
 });
 
@@ -144,10 +150,18 @@ test('resize and image source replacement preserve the current animation instead
   const f=fixture();f.motion.setOpen(true);
   f.document.timeline.currentTime=200;f.viewport.W=844;f.viewport.H=390;
   f.image.naturalWidth=2200;f.resize();
-  const current=f.records.at(-2);
+  const active=f.active(),current=active[0];
   assert.equal(current.options.duration,300);
   assert.equal(current.startTime,200);
   assert.equal(f.image.style.width,'2200px');
+  for(let elapsed=0;elapsed<=300;elapsed+=5) {
+    const time=200+elapsed,g=easing(time/420),z=1+.055*easing(time/500);
+    const cw=Math.floor((.7305*844-10)*64)/64,w=844+(cw-844)*g,h=390-20*g;
+    const k=Math.max(w/2200,h/1464),s=k*z;
+    const expected=[s*2200,s*1464,10*g+w/2-s*2200/2,10*g+(1-z)*h/2+z*.52*(h-k*1464)];
+    const actual=position(f,active,elapsed);
+    for(let i=0;i<expected.length;i++) assert.ok(Math.abs(actual[i]-expected[i])<.00001);
+  }
   const reads=f.reads;f.document.timeline.currentTime=250;f.motion.setOpen(false);
   assert.equal(f.reads,reads);
 });
@@ -160,6 +174,8 @@ test('cleanup removes effects, observers, temporary geometry and inline override
   for(const key of ['width','height','transform'])assert.equal(f.image.style[key],undefined);
   assert.equal(f.landscape.style['clip-path'],undefined);
   assert.equal(f.landscape.style.clipPath,undefined);
+  assert.equal(f.center.style.transform,undefined);
+  assert.equal(f.zoom.style.transform,undefined);
   const count=f.records.length;f.motion.setOpen(false);assert.equal(f.records.length,count);
   f.resize();assert.equal(f.records.length,count,'a queued resize cannot resurrect a destroyed animation');
 });
