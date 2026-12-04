@@ -230,14 +230,18 @@ function makeModel() {
   for (let i=0;i<pixels.data.length;i+=4) {
     seed = (Math.imul(1664525,seed)+1013904223) >>> 0;
     const shade = seed >>> 31 ? 255 : 0;
-    pixels.data.set([shade,shade,shade,(seed >>> 28) & 7],i);
+    pixels.data[i] = pixels.data[i+1] = pixels.data[i+2] = shade;
+    pixels.data[i+3] = (seed >>> 28) & 7;
   }
   grainContext.putImageData(pixels,0,0);
   const texture = ctx.createPattern(grain,'repeat');
   let width, height, centerX, centerY, size, ratio, project;
-  let hitFaces = [];
-  let shadowVisible = false;
-  const projected = new Map();
+  let focal, wideDistance, closeDistance, closeHeight, shadowScaleX, shadowScaleY;
+  let modelDamage, shadowDamage, lastDraw;
+  let shadowOpacity = '';
+  const hitFaces = [];
+  const projected = new WeakMap();
+  let projection = 0;
   let zoom = 0;
   let screenZoom = 0;
   let angle = 0;
@@ -369,28 +373,46 @@ function makeModel() {
   connect(driveWalls,driveLip,driveSeat,plastic,true);
 
   function projectVertex(point) {
-    let xy=projected.get(point);
-    if (!xy) {
-      xy=project(...point);
-      projected.set(point,xy);
+    let vertex=projected.get(point);
+    if (!vertex) {
+      vertex={xy:[0,0],projection:-1};
+      projected.set(point,vertex);
     }
-    return xy;
+    if (vertex.projection!==projection) {
+      project(point[0],point[1],point[2],true,vertex.xy);
+      vertex.projection=projection;
+    }
+    return vertex.xy;
   }
 
   function trace(points) {
-    ctx.moveTo(...projectVertex(points[0]));
-    for (let i=1;i<points.length;i++) ctx.lineTo(...projectVertex(points[i]));
+    let xy=projectVertex(points[0]);
+    ctx.moveTo(xy[0],xy[1]);
+    for (let i=1;i<points.length;i++) {
+      xy=projectVertex(points[i]);
+      ctx.lineTo(xy[0],xy[1]);
+    }
     ctx.closePath();
   }
 
+  function offscreen(points) {
+    let outside=15;
+    for (const point of points) {
+      const [x,y]=projectVertex(point);
+      outside &= (x < -2 ? 1 : 0) | (x > width+2 ? 2 : 0) |
+        (y < -2 ? 4 : 0) | (y > height+2 ? 8 : 0);
+      if (!outside) return false;
+    }
+    return true;
+  }
+
   function polygon(points,fill,join=false) {
+    if (zoom>.35 && offscreen(points)) return;
     ctx.beginPath();
     trace(points);
     ctx.fillStyle=fill;
     ctx.fill();
     if (join) {
-      ctx.lineJoin='round';
-      ctx.lineWidth=.85;
       ctx.strokeStyle=fill;
       ctx.stroke();
     }
@@ -406,18 +428,31 @@ function makeModel() {
     ctx.fill('evenodd');
   }
 
-  function shape(map, x, y, w, h, radius) {
-    const r = Math.min(radius, w/2, h/2);
-    const to = (u,v) => project(...map(u,v));
-    const move = (u,v) => ctx.moveTo(...to(u,v));
-    const line = (u,v) => ctx.lineTo(...to(u,v));
-    const curve = (u,v,x2,y2) => ctx.quadraticCurveTo(...to(u,v),...to(x2,y2));
+  function roundedPoints(map,x,y,w,h,radius) {
+    const r=Math.min(radius,w/2,h/2);
+    return [
+      map(x+r,y),map(x+w-r,y),map(x+w,y),map(x+w,y+r),
+      map(x+w,y+h-r),map(x+w,y+h),map(x+w-r,y+h),
+      map(x+r,y+h),map(x,y+h),map(x,y+h-r),
+      map(x,y+r),map(x,y),map(x+r,y)
+    ];
+  }
+
+  function traceRounded(points,lookup) {
     ctx.beginPath();
-    move(x+r,y); line(x+w-r,y); curve(x+w,y,x+w,y+r);
-    line(x+w,y+h-r); curve(x+w,y+h,x+w-r,y+h);
-    line(x+r,y+h); curve(x,y+h,x,y+h-r);
-    line(x,y+r); curve(x,y,x+r,y);
+    const first=lookup(points[0]);
+    ctx.moveTo(first[0],first[1]);
+    for (let i=1;i<points.length;i+=3) {
+      const line=lookup(points[i]),control=lookup(points[i+1]),end=lookup(points[i+2]);
+      ctx.lineTo(line[0],line[1]);
+      ctx.quadraticCurveTo(control[0],control[1],end[0],end[1]);
+    }
     ctx.closePath();
+  }
+
+  const projectPoint=point=>project(point[0],point[1],point[2]);
+  function shape(map,x,y,w,h,r) {
+    traceRounded(roundedPoints(map,x,y,w,h,r),projectPoint);
   }
 
   function plate(map,x,y,w,h,r,paint) {
@@ -425,6 +460,69 @@ function makeModel() {
     ctx.fillStyle = paint;
     ctx.fill();
   }
+
+  // The panel details are rigid. Store their rounded outlines in model
+  // coordinates and project them only when that face is visible.
+  function preparePlates(map,parts) {
+    return parts.map(([x,y,w,h,r,paint])=>({paint,points:roundedPoints(map,x,y,w,h,r)}));
+  }
+
+  function paintPlates(parts) {
+    for (const {paint,points} of parts) {
+      if (zoom>.35 && offscreen(points)) continue;
+      traceRounded(points,projectVertex);
+      ctx.fillStyle=paint;
+      ctx.fill();
+    }
+  }
+
+  const frontPlates=preparePlates(front,[
+    [.835,.810,.017,.017,.009,'#524e41'],
+    [-.767,.461,.102,.105,.013,'#b5ab94'],
+    [-.762,.466,.092,.096,.009,'#d8cdb3'],
+  ]);
+  const footFront=(x,y)=>[x,y,1.025];
+  const footPlates=preparePlates(footFront,[
+    [.691,.091,.095,.071,.012,'#464032'],
+    [.704,.113,.069,.045,.006,'#25251f'],
+  ]);
+  const sidePlates=[-1,1].map(sign=>{
+    const parts=[];
+    for(let i=0;i<9;i++){
+      const y=.345+i*.038;
+      parts.push([.39,y-.007,.486,.023,.009,'#a39c87'],[.40,y,.466,.012,.006,'#504c3e']);
+    }
+    return {sign,parts:preparePlates((u,v)=>[sign*(1.019-u*.011),v,-u],parts)};
+  });
+  const gripPlate=preparePlates(handleGrip,[[-.379,2.429,.758,.086,.020,'#736b55']]);
+  const rearParts=[];
+  for (let i=0;i<7;i++) {
+    const y=2.17+i*.037;
+    for (const x of [-.826,.487]) rearParts.push(
+      [x,y-.007,.339,.026,.009,'#b1a68d'],[x+.009,y,.321,.013,.005,'#625b49']);
+  }
+  rearParts.push(
+    [-.80,1.90,.52,.079,.012,'#8d8470'],
+    [-.10,.68,.62,.61,.021,'#c4bba3'],
+    [-.08,1.186,.34,.011,.004,'#8e8673'],
+    [-.08,1.152,.24,.008,.003,'#8e8673'],
+    [.565,.66,.225,1.16,.026,'#91866c'],
+    [.586,1.236,.182,.557,.017,'#aa9e82'],
+    [.615,1.005,.104,.162,.019,'#595448'],
+    [.592,.72,.172,.187,.022,'#37372e'],
+    [-.80,.255,1.60,.158,.029,'#8b826d'],
+  );
+  for (const [x,w] of [[-.70,.205],[-.426,.29],[-.082,.205],[.181,.205]]) {
+    rearParts.push([x,.288,w,.079,.012,'#bbb6a4'],[x+.022,.302,w-.044,.050,.009,'#434539']);
+    for(let pin=0;pin<5;pin++) rearParts.push([x+.037+pin*(w-.073)/4,.326,.009,.009,.003,'#8d8c78']);
+  }
+  rearParts.push([.427,.301,.061,.061,.030,'#34352e'],[-.78,.512,.039,.218,.011,'#534e3f']);
+  const rearPlates=preparePlates(rearPanel,rearParts);
+  const bottomPlates=preparePlates((x,z)=>[x,.008,z],[
+    [-.965,-1.06,1.93,2.09,.093,'#726c5d'],
+    [-.85,-.89,.13,.13,.027,'#393b37'],[-.85,.77,.13,.13,.027,'#393b37'],
+    [.72,-.89,.13,.13,.027,'#393b37'],[.72,.77,.13,.13,.027,'#393b37'],
+  ]);
 
   function gradient(map,x,y,w,h,colors) {
     const top = project(...map(x+w*.10,y+h));
@@ -434,28 +532,62 @@ function makeModel() {
     return paint;
   }
 
+  function clearDamage(context,damage,xScale,yScale=xScale) {
+    if (!damage) return;
+    const left=Math.max(0,Math.floor(damage[0]*xScale)-2);
+    const top=Math.max(0,Math.floor(damage[1]*yScale)-2);
+    const right=Math.min(context.canvas.width,Math.ceil(damage[2]*xScale)+2);
+    const bottom=Math.min(context.canvas.height,Math.ceil(damage[3]*yScale)+2);
+    if (right<=left || bottom<=top) return;
+    context.setTransform(1,0,0,1,0,0);
+    context.clearRect(left,top,right-left,bottom-top);
+    context.setTransform(xScale,0,0,yScale,0,0);
+  }
+
+  function includePoint(box,x,y) {
+    box[0]=Math.min(box[0],x);box[1]=Math.min(box[1],y);
+    box[2]=Math.max(box[2],x);box[3]=Math.max(box[3],y);
+  }
+
+  // The bounds enclose the shell and every detail. If the camera crosses
+  // the near plane, keep the whole canvas dirty for that frame.
+  const modelCorners=[];
+  for (const x of [-1.10,1.10]) for (const y of [0,2.77]) for (const z of [-1.17,1.10]) {
+    modelCorners.push([x,y,z]);
+  }
+  const boundPoint=[0,0,0];
+  function modelCoverage() {
+    const box=[Infinity,Infinity,-Infinity,-Infinity];
+    for (const point of modelCorners) {
+      project(point[0],point[1],point[2],true,boundPoint);
+      if (boundPoint[2]<=.025) return [0,0,width,height];
+      includePoint(box,boundPoint[0],boundPoint[1]);
+    }
+    return box;
+  }
+
   const shadowOutline=[[-.84,0,.73],[.82,0,.91],[2.45,0,-.35],[3.20,0,-1.28],[1.73,0,-1.47],[.51,0,-1.06],[-.91,0,-.71]];
   function shadow() {
     const opacity=(1-between(zoom,.02,.65))*clamp((tilt+.22)*4);
-    if (!opacity) {
-      if (shadowVisible) shadowCanvas.style.opacity='0';
-      shadowVisible=false;
-      return;
+    const cssOpacity=opacity.toFixed(3);
+    if (cssOpacity!==shadowOpacity) {
+      shadowOpacity=cssOpacity;
+      shadowCanvas.style.opacity=cssOpacity;
     }
-    shadowVisible=true;
-    // The soft ground shadow has its own low-resolution layer. Avoid running
-    // a blur filter for every shape drawn on the full-resolution model.
-    shadowCanvas.style.opacity=opacity.toFixed(3);
-    shadowCtx.clearRect(0,0,width,height);
-    shadowCtx.fillStyle='#00000070';
-    shadowCtx.beginPath();
-    shadowCtx.moveTo(...project(...shadowOutline[0],false));
-    for (let i=1;i<shadowOutline.length;i++) {
-      shadowCtx.lineTo(...project(...shadowOutline[i],false));
-    }
-    shadowCtx.fill();
+    if (!opacity) return;
+    clearDamage(shadowCtx,shadowDamage,shadowScaleX,shadowScaleY);
     const [x,y]=project(.27,0,.20,false);
     const radius=size*.55;
+    shadowDamage=[x-radius,y-radius*.21,x+radius,y+radius*.21];
+    shadowCtx.fillStyle='#00000070';
+    shadowCtx.beginPath();
+    for (let i=0;i<shadowOutline.length;i++) {
+      const [sx,sy]=project(...shadowOutline[i],false);
+      includePoint(shadowDamage,sx,sy);
+      if (i===0) shadowCtx.moveTo(sx,sy);
+      else shadowCtx.lineTo(sx,sy);
+    }
+    shadowCtx.fill();
     shadowCtx.save();
     shadowCtx.translate(x,y);
     shadowCtx.scale(1,.21);
@@ -467,10 +599,11 @@ function makeModel() {
     shadowCtx.restore();
   }
 
-  function screenPixels(rows, colors, map, x, y, w, h) {
+  function pixelRuns(rows, colors, map, x, y, w, h) {
     const stepX=w/rows[0].length, stepY=h/rows.length;
+    const layers=[];
     for (const [pixel, color] of Object.entries(colors)) {
-      ctx.beginPath();
+      const runs=[];
       rows.forEach((row,j)=>{
         for (let i=0;i<row.length;) {
           if (row[i] !== pixel) { i++; continue; }
@@ -478,17 +611,37 @@ function makeModel() {
           while (row[i] === pixel) i++;
           const right=x+i*stepX;
           const top=y-j*stepY, bottom=top-stepY;
-          ctx.moveTo(...project(...map(left,top)));
-          ctx.lineTo(...project(...map(right,top)));
-          ctx.lineTo(...project(...map(right,bottom)));
-          ctx.lineTo(...project(...map(left,bottom)));
-          ctx.closePath();
+          runs.push([map(left,top),map(right,top),map(right,bottom),map(left,bottom)]);
         }
       });
+      layers.push({color,runs});
+    }
+    return layers;
+  }
+
+  function paintPixels(layers) {
+    for (const {color,runs} of layers) {
+      ctx.beginPath();
+      for (const run of runs) trace(run);
       ctx.fillStyle=color;
       ctx.fill();
     }
   }
+
+  const glassLeft=-screenWidth/2,glassBottom=screenY-screenHeight/2;
+  const displayArt=(rows,colors,left,top,w,h)=>pixelRuns(rows,colors,glass,
+    glassLeft+left*screenWidth,glassBottom+(1-top)*screenHeight,w*screenWidth,h*screenHeight);
+  const bootArt=[
+    ...displayArt(number,{'1':'#172022'},.276,.273,.447,.226),
+    ...displayArt(face,{'1':'#3b4443'},.455,.543,.09,.122),
+    ...displayArt(hand,{'#':'#202625','+':'#f0f2e5'},.707,.52,15/512,16/342)
+  ];
+  const badgeArt=badge.flatMap((row,i)=>pixelRuns([row],{'#':badgeColors[i]},front,-.753,.548-i*.0048,.074,.0048));
+  const badgeBounds=[front(-.753,.476),front(-.679,.476),front(-.679,.548),front(-.753,.548)];
+  const scanLines=Array.from({length:41},(_,i)=>{
+    const line=glassBottom+(i+1)*screenHeight/42;
+    return [glass(glassLeft,line),glass(glassLeft+screenWidth,line)];
+  });
 
   function drawDisplay() {
     const x=-screenWidth/2;
@@ -511,15 +664,10 @@ function makeModel() {
     ctx.clip();
 
     const windowProgress=between(screenZoom,.16,.92);
-    const art=(rows,colors,left,top,w,h)=>
-      screenPixels(rows,colors,glass,x+left*screenWidth,y+(1-top)*screenHeight,w*screenWidth,h*screenHeight);
-
     const idleInk=between(phosphor,.52,1)*(1-between(screenZoom,.04,.23));
     if (idleInk>0) {
       ctx.globalAlpha=idleInk;
-      art(number,{'1':'#172022'},.276,.273,.447,.226);
-      art(face,{'1':'#3b4443'},.455,.543,.09,.122);
-      art(hand,{'#':'#202625','+':'#f0f2e5'},.707,.52,15/512,16/342);
+      paintPixels(bootArt);
     }
 
     if (windowProgress>0) {
@@ -551,10 +699,10 @@ function makeModel() {
     if (phosphor>0) {
       ctx.globalAlpha=phosphor;
       ctx.beginPath();
-      for(let i=1;i<42;i++) {
-        const line=y+i*screenHeight/42;
-        ctx.moveTo(...project(...glass(x,line)));
-        ctx.lineTo(...project(...glass(x+screenWidth,line)));
+      for(const [from,to] of scanLines) {
+        const a=projectVertex(from),b=projectVertex(to);
+        ctx.moveTo(a[0],a[1]);
+        ctx.lineTo(b[0],b[1]);
       }
       ctx.strokeStyle='#576f7816';
       ctx.lineWidth=.65;
@@ -565,12 +713,9 @@ function makeModel() {
 
   function render() {
     if (!width || !height) return;
-    ctx.setTransform(ratio,0,0,ratio,0,0);
-    ctx.clearRect(0,0,width,height);
-    const focal = height/(2*Math.tan(17*Math.PI/180));
-    const wideDistance = 3.29*focal/size;
-    const closeHeight = Math.min(.655*height,.848*width*screenHeight/screenWidth);
-    const closeDistance = focal*screenHeight/closeHeight;
+    if (lastDraw && lastDraw.angle===angle && lastDraw.tilt===tilt && lastDraw.zoom===zoom &&
+        lastDraw.screenZoom===screenZoom && lastDraw.phosphor===phosphor && lastDraw.beam===beam) return;
+    lastDraw={angle,tilt,zoom,screenZoom,phosphor,beam};
     const mix = (a,b,t)=>a+(b-a)*t;
     const distance = 1/mix(1/wideDistance,1/closeDistance,zoom);
     const t = zoom * distance/closeDistance;
@@ -580,18 +725,24 @@ function makeModel() {
     const eyeY=yTarget+distance*pitchSin, eyeZ=zTarget+distance*pitchCos;
     const cos=Math.cos(angle), sin=Math.sin(angle);
     const originX=mix(centerX,width/2,t), originY=mix(centerY,height/2,t);
-    project = (x,y,z,rotates=true) => {
+    project = (x,y,z,rotates=true,out) => {
       const rx=rotates ? cos*x+sin*z : x;
       const rz=rotates ? -sin*x+cos*z : z;
       const vy=y-eyeY, vz=rz-eyeZ;
       const depth=-(vy*pitchSin+vz*pitchCos);
       const scale=focal/Math.max(.025,depth);
       const py=vy*pitchCos-vz*pitchSin;
-      return [originX+rx*scale,originY-py*scale];
+      const px=originX+rx*scale,sy=originY-py*scale;
+      if (!out) return [px,sy];
+      out[0]=px;out[1]=sy;
+      if (out===boundPoint) out[2]=depth;
+      return out;
     };
-    projected.clear();
+    projection++;
+    clearDamage(ctx,modelDamage,ratio);
+    modelDamage=modelCoverage();
     shadow();
-    hitFaces = [];
+    hitFaces.length=0;
 
     // Test each face against the camera in model coordinates without
     // rotating its normal and first vertex on every frame.
@@ -602,11 +753,11 @@ function makeModel() {
     for (const {points,n,plane,fill} of visibleBody) {
       if (n[0]*modelEyeX+n[1]*eyeY+n[2]*modelEyeZ<=plane) continue;
       polygon(points,fill,true);
-      if (zoom===0) hitFaces.push(points.map(projectVertex));
+      if (zoom===0) hitFaces.push(points);
     }
 
     if (forward) {
-      if (zoom === 0) hitFaces.push(frontEdges[0].map(projectVertex), footEdges[0].map(projectVertex));
+      if (zoom === 0) hitFaces.push(frontEdges[0],footEdges[0]);
       const panel=frontEdges[0];
       facePanel(panel,gradient(front,-.91,.27,1.82,2.4,['#dcd3bd','#cfc4ad','#bcb39f']),[screenLip,driveLip]);
       // Draw the glass and slot before the sloped walls so they disappear behind the lip at an angle.
@@ -618,37 +769,31 @@ function makeModel() {
       for (const {points,fill} of screenWalls) polygon(points,fill,true);
       ctx.restore();
 
-      ctx.save();
-      ctx.beginPath();
-      trace(driveLip);
-      ctx.clip();
-      polygon(driveSeat,'#958b75');
-      for (const {points,fill} of driveWalls) polygon(points,fill,true);
-      polygon(driveSlit,'#292721');
-      ctx.restore();
-      plate(front,.835,.810,.017,.017,.009,'#524e41');
-      plate(front,-.767,.461,.102,.105,.013,'#b5ab94');
-      plate(front,-.762,.466,.092,.096,.009,'#d8cdb3');
-      badge.forEach((row,i)=>screenPixels([row],{'#':badgeColors[i]},front,-.753,.548-i*.0048,.074,.0048));
-      const footFront=(x,y)=>[x,y,1.025];
-      facePanel(footEdges[0],gradient(footFront,-.94,.035,1.88,.22,['#c8bda4','#9e9580']));
-      plate(footFront,.647,.074,.176,.108,.022,gradient(footFront,.647,.074,.176,.108,['#9d9279','#cabfa5']));
-      plate(footFront,.691,.091,.095,.071,.012,'#464032');
-      plate(footFront,.704,.113,.069,.045,.006,'#25251f');
-    }
-    for (const sign of [-1,1]) {
-      if (sign*modelEyeX<=1.005) continue;
-      const side=(u,v)=>[sign*(1.019-u*.011),v,-u];
-      for(let i=0;i<9;i++) {
-        const y=.345+i*.038;
-        plate(side,.39,y-.007,.486,.023,.009,'#a39c87');
-        plate(side,.40,y,.466,.012,.006,'#504c3e');
+      if (zoom<=.35 || !offscreen(driveLip)) {
+        ctx.save();
+        ctx.beginPath();
+        trace(driveLip);
+        ctx.clip();
+        polygon(driveSeat,'#958b75');
+        for (const {points,fill} of driveWalls) polygon(points,fill,true);
+        polygon(driveSlit,'#292721');
+        ctx.restore();
       }
+      paintPlates(frontPlates);
+      if (zoom<=.35 || !offscreen(badgeBounds)) paintPixels(badgeArt);
+      if (zoom<=.35 || !offscreen(footEdges[0])) {
+        facePanel(footEdges[0],gradient(footFront,-.94,.035,1.88,.22,['#c8bda4','#9e9580']));
+        plate(footFront,.647,.074,.176,.108,.022,gradient(footFront,.647,.074,.176,.108,['#9d9279','#cabfa5']));
+        paintPlates(footPlates);
+      }
+    }
+    for (const {sign,parts} of sidePlates) {
+      if (sign*modelEyeX>1.005) paintPlates(parts);
     }
     if (backward) {
       const rear=rearPanel;
       const back=rearEdges.at(-1);
-      if (zoom === 0) hitFaces.push(back.map(projectVertex));
+      if (zoom === 0) hitFaces.push(back);
       facePanel(back,gradient(rear,-.93,.17,1.86,2.41,['#beb59f','#aaa18b','#928974']),[handleLip]);
       ctx.save();
       ctx.beginPath();
@@ -656,42 +801,12 @@ function makeModel() {
       ctx.clip();
       polygon(handleWell,'#3d392d');
       for(const {points,fill} of handleWalls) polygon(points,fill,true);
-      plate(handleGrip,-.379,2.429,.758,.086,.020,'#736b55');
+      paintPlates(gripPlate);
       ctx.restore();
-      for (let i=0;i<7;i++) {
-        const y=2.17+i*.037;
-        for (const x of [-.826,.487]) {
-          plate(rear,x,y-.007,.339,.026,.009,'#b1a68d');
-          plate(rear,x+.009,y,.321,.013,.005,'#625b49');
-        }
-      }
-      plate(rear,-.80,1.90,.52,.079,.012,'#8d8470');
-      plate(rear,-.10,.68,.62,.61,.021,'#c4bba3');
-      plate(rear,-.08,1.186,.34,.011,.004,'#8e8673');
-      plate(rear,-.08,1.152,.24,.008,.003,'#8e8673');
-      plate(rear,.565,.66,.225,1.16,.026,'#91866c');
-      plate(rear,.586,1.236,.182,.557,.017,'#aa9e82');
-      plate(rear,.615,1.005,.104,.162,.019,'#595448');
-      plate(rear,.592,.72,.172,.187,.022,'#37372e');
-      plate(rear,-.80,.255,1.60,.158,.029,'#8b826d');
-      for (const [x,w] of [[-.70,.205],[-.426,.29],[-.082,.205],[.181,.205]]) {
-        plate(rear,x,.288,w,.079,.012,'#bbb6a4');
-        plate(rear,x+.022,.302,w-.044,.050,.009,'#434539');
-        for(let pin=0;pin<5;pin++) {
-          plate(rear,x+.037+pin*(w-.073)/4,.326,.009,.009,.003,'#8d8c78');
-        }
-      }
-      plate(rear,.427,.301,.061,.061,.030,'#34352e');
-      plate(rear,-.78,.512,.039,.218,.011,'#534e3f');
+      paintPlates(rearPlates);
       facePanel(footEdges.at(-1), '#9b927d');
     }
-    if (eyeY<.014) {
-      const bottom=(x,z)=>[x,.008,z];
-      plate(bottom,-.965,-1.06,1.93,2.09,.093,'#726c5d');
-      for (const x of [-.85,.72]) for (const z of [-.89,.77]) {
-        plate(bottom,x,z,.13,.13,.027,'#393b37');
-      }
-    }
+    if (eyeY<.014) paintPlates(bottomPlates);
 
     if (zoom>.91) {
       const [left,top]=project(-screenWidth/2,screenY+screenHeight/2,glassZ);
@@ -708,19 +823,34 @@ function makeModel() {
   function resize() {
     const bounds=sceneElement.getBoundingClientRect();
     const hit=computer.getBoundingClientRect();
+    const nextX=hit.left-bounds.left+hit.width/2;
+    const nextY=hit.top-bounds.top+hit.height/2;
+    const nextRatio=Math.min(devicePixelRatio,1.6);
+    if (!bounds.width || !bounds.height) return;
+    if (width===bounds.width && height===bounds.height && centerX===nextX &&
+        centerY===nextY && size===hit.height && ratio===nextRatio) return;
     width=bounds.width;
     height=bounds.height;
-    centerX=hit.left-bounds.left+hit.width/2;
-    centerY=hit.top-bounds.top+hit.height/2;
+    centerX=nextX;
+    centerY=nextY;
     size=hit.height;
-    ratio=Math.min(devicePixelRatio,1.6);
+    ratio=nextRatio;
     canvas.width=Math.round(width*ratio);
     canvas.height=Math.round(height*ratio);
+    ctx.setTransform(ratio,0,0,ratio,0,0);
+    ctx.lineJoin='round';
+    ctx.lineWidth=.85;
     shadowCanvas.width=Math.ceil(width/2);
     shadowCanvas.height=Math.ceil(height/2);
-    shadowCtx.setTransform(shadowCanvas.width/width,0,0,shadowCanvas.height/height,0,0);
+    shadowScaleX=shadowCanvas.width/width;
+    shadowScaleY=shadowCanvas.height/height;
+    shadowCtx.setTransform(shadowScaleX,0,0,shadowScaleY,0,0);
+    modelDamage=shadowDamage=lastDraw=undefined;
     shadowCanvas.style.setProperty('--shadow-blur',Math.max(3,size*.022)+'px');
-    const closeHeight=Math.min(.655*height,.848*width*screenHeight/screenWidth);
+    focal=height/(2*Math.tan(17*Math.PI/180));
+    wideDistance=3.29*focal/size;
+    closeHeight=Math.min(.655*height,.848*width*screenHeight/screenWidth);
+    closeDistance=focal*screenHeight/closeHeight;
     crt.style.setProperty('--crt-w',(closeHeight*screenWidth/screenHeight)+'px');
     crt.style.setProperty('--crt-h',closeHeight+'px');
     render();
@@ -795,7 +925,9 @@ function makeModel() {
   async function boot() {
     page.classList.add('has-model');
     if (reduced.matches) {
-      rotateModel(pose);
+      phosphor=1;
+      angle=pose.yaw;
+      tilt=pose.pitch;
       resize();
       return;
     }
@@ -813,11 +945,17 @@ function makeModel() {
     const bounds=canvas.getBoundingClientRect();
     const x=clientX-bounds.left,y=clientY-bounds.top;
     return hitFaces.some(points=>{
-      const sides=points.map(([ax,ay],i)=>{
-        const [bx,by]=points[(i+1)%points.length];
-        return (bx-ax)*(y-ay)-(by-ay)*(x-ax);
-      });
-      return sides.every(side=>side>=0) || sides.every(side=>side<=0);
+      let positive=false,negative=false;
+      let a=projectVertex(points.at(-1));
+      for (const point of points) {
+        const b=projectVertex(point);
+        const side=(b[0]-a[0])*(y-a[1])-(b[1]-a[1])*(x-a[0]);
+        positive ||= side>0;
+        negative ||= side<0;
+        if (positive && negative) return false;
+        a=b;
+      }
+      return true;
     });
   }
   return {move,rotate:rotateModel,boot,hit};
