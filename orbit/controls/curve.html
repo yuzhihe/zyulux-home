@@ -1,0 +1,62 @@
+<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Curve</title><link rel=stylesheet href=base.css>
+<style>
+body{background:#f2f2ef;--accent:#c94e28}
+main{width:min(88vw,62svh,435px);padding:12px 0}
+#plot{display:block;width:100%;touch-action:none;overflow:visible}
+.handle{cursor:grab;stroke:transparent;stroke-width:30px;fill:var(--accent);transition:r .26s}
+.handle:hover,.handle:active{r:10;cursor:grabbing}
+header{font:14px 'Courier New',monospace;padding:0 6%}
+#track{height:1px;background:#b4b4b1;margin:0 7% 20px}
+#ball{width:18px;height:18px;translate:-50% -50%;background:#151515;border-radius:50%;position:relative}
+footer{padding:0 6%;font-size:14px}#copy{font:14px Arial}
+@media(max-width:420px){footer{padding:0;gap:4px;font-size:14px}header{gap:8px;padding:0}}
+</style>
+<main>
+<header><output id=values></output><button id=copy>Copy</button></header>
+<svg viewBox="-24 -45 398 440" id=plot>
+<defs><pattern id=grid width=35 height=35 patternUnits="userSpaceOnUse"><path d="M0 35V0H35" stroke="#babbb6" stroke-width=".85" fill="none"/></pattern></defs>
+<rect width=350 height=350 fill="url(#grid)" stroke="#b6b6b2"/>
+<path d="M0 350L350 0" stroke-dasharray="3 4" stroke="#aaa"/>
+<path id=arms fill="none" stroke="#cc5533" stroke-width="1.4"/>
+<path id=line fill="none" stroke="#171716" stroke-width="3"/>
+<circle pointer-events="none" id=dot r=5 fill="#171716"/>
+<circle class=handle id=a r=8 tabindex=0 aria-label="First handle"/><circle class=handle id=b r=8 tabindex=0 aria-label="Second handle"/>
+</svg>
+<div id=track><div id=ball></div></div>
+<footer><button id=slow>Ease out</button><button id=smooth>Ease in-out</button><button id=spring>Spring</button><button id=run>Play</button></footer>
+</main>
+<script src=bezier-easing.min.js></script><script>
+let p=[.22,.85,.45,1],drag,raf,css
+const ease=BezierEasing.default||BezierEasing
+function render(){
+ let [x,y,u,v]=p.map((k,i)=>(i%2?1-k:k)*350)
+ line.setAttribute('d','M0 350C'+[x,y,u,v,350,0].join(' '))
+ arms.setAttribute('d','M0 350L'+x+' '+y+'M350 0L'+u+' '+v)
+ ;[a,b].forEach((el,i)=>{el.setAttribute('cx',i?u:x);el.setAttribute('cy',i?v:y)})
+ values.textContent=p.map(x=>x.toFixed(2)).join('  ');css='cubic-bezier('+p.map(x=>x.toFixed(2)).join(', ')+')'
+ copy.textContent='Copy';play()
+}
+function play(){
+ cancelAnimationFrame(raf)
+ const fn=ease(...p),start=performance.now()
+ function tick(now){
+ let t=Math.max(0,Math.min(1,(now-start)/1150)),y=fn(t)
+ ball.style.left=y*100+'%';dot.setAttribute('cx',350*t);dot.setAttribute('cy',350*(1-y))
+ if(t<1)raf=requestAnimationFrame(tick)
+ }
+ raf=requestAnimationFrame(tick)
+}
+function change(i,x,y){p[i]=Math.min(1,Math.max(0,x));p[i+1]=Math.max(-.1,Math.min(1.1,y));render()}
+;[a,b].forEach((el,k)=>{
+ el.onpointerdown=e=>{drag=k*2;plot.setPointerCapture(e.pointerId)}
+ el.onkeydown=e=>{if(!e.key.startsWith('Arrow'))return;e.preventDefault();change(k*2,p[k*2]+.02*((e.key==='ArrowRight')-(e.key==='ArrowLeft')),p[k*2+1]+.02*((e.key==='ArrowUp')-(e.key==='ArrowDown')))}
+})
+plot.onpointermove=e=>{if(drag==null)return;const pt=new DOMPoint(e.clientX,e.clientY).matrixTransform(plot.getScreenCTM().inverse());change(drag,pt.x/350,1-pt.y/350)}
+plot.onlostpointercapture=()=>{drag=null;play()}
+run.onclick=play
+slow.onclick=()=>{p=[.22,.85,.45,1];render()}
+smooth.onclick=()=>{p=[.65,0,.35,1];render()}
+spring.onclick=()=>{p=[.25,1.1,.4,1.1];render()}
+copy.onclick=async()=>{try{await navigator.clipboard.writeText(css);copy.textContent='Copied'}catch{let t=document.createElement('textarea');t.value=css;document.body.append(t);t.select();copy.textContent=document.execCommand('copy')?'Copied':'Copy';t.remove()}}
+render()
+</script></html>

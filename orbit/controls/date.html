@@ -1,0 +1,41 @@
+<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Dates</title><link rel=stylesheet href=flatpickr.min.css><link rel=stylesheet href=base.css>
+<style>body{background:white}main{width:308px}input[readonly]{display:none}.flatpickr-calendar{box-shadow:none}.flatpickr-day:is(.selected,.startRange,.endRange,.selected:hover,.endRange:hover){background:#191919;border-color:#191919}.flatpickr-day.inRange{background:#eee;border-color:#eee;box-shadow:-5px 0 #eee,5px 0 #eee}.flatpickr-day.today{border-color:#e85e3d}.flatpickr-weekdays{margin:16px 0 8px}footer{border-top:1px solid #ddd;margin-top:18px;padding-top:8px}.flatpickr-current-month{display:flex;justify-content:center}.flatpickr-day{transition:background-color .18s,color .2s}.flatpickr-day.startRange,.flatpickr-day.endRange{animation:tap .34s var(--ease)}@keyframes tap{from{scale:.73}}.flatpickr-day.inRange{background:#f2e7dc;border-color:#f2e7dc;box-shadow:-5px 0 #f2e7dc,5px 0 #f2e7dc}.flatpickr-day.startRange+.endRange:not(:nth-child(7n+1)){box-shadow:-7px 0 #191919}#strip{height:24px;display:flex;align-items:center;gap:3px;margin-bottom:24px}#strip i{flex:1;height:7px;background:#dad8d4;transition:height .35s var(--ease),background .2s;transition-delay:calc(var(--i)*7ms)}#strip i.on{height:21px;background:#d6542e}footer{font-size:14px}.flatpickr-current-month select{appearance:none}.flatpickr-current-month .flatpickr-monthDropdown-months{appearance:none;padding-right:8px}
+#quick{display:grid;grid-template-columns:repeat(3,1fr);position:relative;padding:4px;border-radius:28px;background:#f3f2ee;margin-top:12px;isolation:isolate}
+#quick button{padding:0;height:39px;color:#46433e;font:14px Arial;border-radius:24px;transition:color .24s,background .24s,scale .24s}
+#quick button:not([aria-pressed=true]):hover{background:#f2e7dc;color:#191919}
+#quick button[aria-pressed=true]{color:#fff}
+#quick:before{content:"";position:absolute;inset:4px auto 4px 4px;width:calc((100% - 8px)/3);background:#191919;z-index:-1;border-radius:22px;opacity:0;transform:translateX(var(--pos,0%)) scale(.88);transition:transform .35s var(--ease),opacity .18s}
+#quick.active:before{opacity:1;transform:translateX(var(--pos)) scale(1)}
+#quick button[aria-pressed=true]:after{content:"";display:block;position:absolute;left:calc(50% - 6px);bottom:4px;height:2px;width:12px;background:#ee7756;border-radius:2px}
+#quick button{position:relative}
+.flatpickr-day.selected,.flatpickr-day.startRange,.flatpickr-day.endRange{border-color:#191919!important;background:#191919!important;color:white!important}
+@media(prefers-reduced-motion:reduce){#quick:before{transition:none}}
+</style>
+<main><div id=strip></div><input id=dates><footer><output id=range>Select dates</output><button id=clearBtn>Clear</button></footer><div id=quick role=group aria-label="Quick ranges"><button id=week>This week</button><button id=month>This month</button><button id=next>Next 7 days</button></div></main>
+<script src=flatpickr.min.js></script><script>
+for(let i=0;i<31;i++){let t=document.createElement('i');t.style.setProperty('--i',i);strip.append(t)}
+function paint(v){let n=v.length>1?1+Math.round((v[1]-v[0])/86400000):v.length;[...strip.children].forEach((t,i)=>t.classList.toggle('on',i<n))}
+let cal=flatpickr(dates,{mode:'range',inline:true,locale:{firstDayOfWeek:1},disableMobile:true,onChange:v=>{paint(v);highlight(v);let fmt=x=>x.toLocaleDateString('en-GB',{day:'numeric',month:'short'});range.textContent=v.length===2?v.map(fmt).join(' – ')+' · '+(1+Math.round((v[1]-v[0])/86400000))+ (v[1].getTime()===v[0].getTime()?' day':' days'):v.length?'From '+fmt(v[0]):'Select dates'}})
+const presets=[week,month,next]
+function offset(d,n){let b=new Date(d);b.setDate(d.getDate()+n);return b}
+function ranges(){
+ const d=new Date();d.setHours(0,0,0,0)
+ const a=offset(d,-((d.getDay()+6)%7)),y=d.getFullYear(),m=d.getMonth()
+ return [[a,offset(a,6)],[new Date(y,m,1),new Date(y,m+1,0)],[d,offset(d,6)]]
+}
+function highlight(v,preferred=-1){
+ const matches=ranges().map(pair=>v.length===2&&pair.every((d,i)=>d.toDateString()===v[i].toDateString()))
+ const idx=matches[preferred]?preferred:matches.indexOf(true)
+ quick.classList.toggle('active',idx!==-1)
+ if(idx>=0)quick.style.setProperty('--pos',idx*100+'%')
+ presets.forEach((btn,i)=>btn.setAttribute('aria-pressed',idx===i))
+}
+presets.forEach((btn,i)=>btn.onclick=()=>{
+ const pair=ranges()[i]
+ cal.setDate(pair,true)
+ cal.jumpToDate(pair[0])
+ highlight(pair,i)
+})
+clearBtn.onclick=()=>cal.clear()
+highlight([])
+</script></html>

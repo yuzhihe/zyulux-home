@@ -1,0 +1,51 @@
+<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Audio</title><meta name="author" content="Audio · Old Man and the Sea II by Ivan Chew, 29.5-second excerpt, CC BY 3.0"><link rel="license" href="https://creativecommons.org/licenses/by/3.0/"><link rel=stylesheet href=base.css>
+<style>
+body{background:#191a1b;color:#f7f7f6;--accent:#ef8867}p{color:#aaa}
+#wave{margin:5vh 0 0;position:relative}
+#wave::part(region-handle){border-color:#ff795a;border-width:2px;transition:background .25s}
+#wave::part(region-handle):hover{background:#fa805055}
+button:disabled{opacity:.4}
+#ruler{height:28px;display:flex;justify-content:space-between;position:relative;margin:12px 0 5vh;color:#acacac;font-size:12px}
+#ruler:before{content:"";position:absolute;inset:0 0 auto;height:4px;background:repeating-linear-gradient(90deg,#777 0 1px,transparent 1px var(--unit))}
+#ruler span{padding-top:9px}
+#play{display:grid;place-items:center;border:1px solid #fff6;border-radius:50%;width:50px;height:50px;padding:0;transition:background .3s,transform .3s}
+#play:hover{background:#fff1}svg{width:24px;fill:currentColor}
+#play path{transition:d .32s var(--ease)}
+#play.on path:first-child{d:path("M6 4L10 4L10 20L6 20Z")}
+#play.on path+path{d:path("M14 4L18 4L18 20L14 20Z")}
+#play.on{color:var(--accent);border-color:currentColor}
+#loop[aria-pressed=true]{color:var(--accent)}
+footer{gap:12px}#time{margin-right:auto}#now{color:var(--accent);font:18px Georgia}
+@media(max-width:440px){main{width:90vw}footer{gap:9px;font-size:14px}#play{width:42px;height:42px}}
+</style>
+<main><h1>Old Man and the Sea II</h1><header><p>29.5 s</p><output id=now>0.0 s</output></header>
+<div id=wave></div><div id=ruler></div>
+<footer><button disabled id=play aria-label="Play selection"><svg viewBox="0 0 24 24"><path d="M6 4L13 8L13 16L6 20Z"/><path d="M12 7.5L20 12L20 12L12 16.5Z"/></svg></button><output id=time></output><button id=loop aria-pressed=false>Loop</button><button id=reset disabled>Reset</button></footer></main>
+<script src=wavesurfer.min.js></script><script src=regions.min.js></script><script>
+function drawRuler(duration){
+ ruler.style.setProperty('--unit',100/duration+'%')
+ for(let i=0;i<duration-1;i+=5){
+ let mark=document.createElement('span')
+ mark.style.cssText='position:absolute;left:'+100*i/duration+'%'
+ mark.textContent=String(i).padStart(2,'0')
+ ruler.append(mark)
+ }
+}
+drawRuler(29.51)
+const regions=WaveSurfer.Regions.create(),ws=WaveSurfer.create({container:'#wave',url:'sea.mp3',waveColor:'#888987',progressColor:'#fff',cursorColor:'#eee',barWidth:2,barGap:2,height:144,plugins:[regions]})
+ws.on('ready',()=>{
+const r=regions.addRegion({start:6,end:21,minLength:1,color:'rgba(232,94,61,.32)'})
+let repeat=false,resume=false
+function update(){time.textContent=r.start.toFixed(1)+' – '+r.end.toFixed(1)+' s'}
+update();r.on('update',()=>{ws.pause();resume=false;update()})
+play.disabled=reset.disabled=false
+play.onclick=()=>{if(ws.isPlaying()){ws.pause();resume=true}else{ws.play(resume&&ws.getCurrentTime()>=r.start&&ws.getCurrentTime()<r.end?ws.getCurrentTime():r.start);resume=false}}
+loop.onclick=()=>loop.setAttribute('aria-pressed',repeat=!repeat)
+reset.onclick=()=>{ws.pause();r.setOptions({start:6,end:21});ws.setTime(6);update();resume=false}
+ws.on('play',()=>{play.classList.add('on');play.setAttribute('aria-label','Pause')})
+ws.on('pause',()=>{play.classList.remove('on');play.setAttribute('aria-label','Play selection')})
+ws.on('timeupdate',t=>{now.textContent=t.toFixed(1)+' s';if(ws.isPlaying()&&t>=r.end){if(repeat)ws.setTime(r.start);else ws.pause()}})
+ws.on('finish',()=>{if(repeat)ws.play(r.start)})
+ws.on('interaction',t=>{resume=t>=r.start&&t<r.end})
+})
+</script></html>

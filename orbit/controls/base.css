@@ -1,0 +1,13 @@
+*{box-sizing:border-box}
+:root{--accent:#d6542e;--ease:cubic-bezier(.2,.8,.22,1);--muted:#777771}
+body{margin:0;min-height:100svh;display:grid;place-items:center;background:#f7f7f6;color:#161616;font:16px/1.5 Arial,"PingFang SC",sans-serif;font-variant-numeric:tabular-nums}
+main{width:min(84vw,760px);padding:28px 0}
+footer,header{display:flex;align-items:center;justify-content:space-between;gap:16px}
+button,label{background:none;border:none;color:inherit;font:inherit;cursor:pointer;padding:10px 0;transition:color .24s,scale .38s var(--ease),opacity .24s}
+button:active,label:active{scale:.93}
+button:hover,label:hover{color:var(--accent)}
+output{font-size:14px}
+h1{font:400 clamp(26px,4vw,48px)/1.1 Georgia,serif;letter-spacing:-.045em;margin:0}
+p{font-size:14px;margin:8px 0;color:var(--muted)}
+button:focus-visible,[tabindex]:focus-visible{outline:1px solid var(--accent);outline-offset:5px}
+@media(prefers-reduced-motion:reduce){*{animation-duration:0s!important;transition-duration:0s!important}}

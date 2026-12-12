@@ -1,0 +1,47 @@
+@font-face{font-family:Lora;src:url(lora.woff2)}
+:root{--paper:#faf9f5;--ink:#292820;--sub:#736f66;--edge:#2424191c;--rust:#a63c25;--font:Lora,"Songti SC",STSong,"Noto Serif CJK SC",serif;--gutter:clamp(225px,22vw,320px);--ease:cubic-bezier(.22,1,.36,1)}
+*{box-sizing:border-box}
+body{margin:0;display:flex;background:var(--paper);color:var(--ink);height:100dvh;transition:background .4s,color .4s;font:16px var(--font);overflow:hidden}
+body.dark{--paper:#21211e;--ink:#e0ded6;--edge:#ffffff21;--sub:#ada99e;--rust:#ef8769;color-scheme:dark}
+button{background:none;font:inherit;border:0;padding:0;color:inherit;display:grid;place-items:center;cursor:pointer;transition:color .2s,transform .25s}
+button:hover{color:var(--rust)}button:active{transform:scale(.95)}
+svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.45;stroke-linejoin:round;stroke-linecap:round}
+aside{flex:none;background:color-mix(in srgb,var(--ink) 4%,var(--paper));width:var(--gutter);padding:0 26px;overflow:auto;transition:margin .5s var(--ease),translate .45s var(--ease),background .35s;z-index:5;border-right:1px solid var(--edge)}
+header{height:70px;display:flex;align-items:center;position:sticky;top:0;z-index:2}
+header button,#tools button{width:40px;height:42px}
+aside header{justify-content:space-between;background:inherit;padding-left:3px}
+aside b{font-size:21px;font-weight:500;letter-spacing:.1em}
+#add{margin-right:-9px}#add:hover{transform:rotate(90deg)}
+nav button{display:block;text-align:left;width:100%;position:relative;border-top:1px solid var(--edge);padding:23px 3px}
+nav strong,nav small{display:block;text-overflow:ellipsis;white-space:nowrap;overflow:hidden;font-weight:400}
+nav strong{font-size:18px;margin-bottom:8px}
+nav small{font-size:14px;color:var(--sub)}
+nav button[aria-current]{color:var(--rust)}
+nav button[aria-current]::before{content:"";position:absolute;left:-13px;top:28px;height:14px;width:3px;background:currentColor;animation:mark .32s var(--ease)}
+@keyframes mark{from{scale:1 0}}
+main{min-width:0;flex:1;overflow:auto}
+main header{padding:0 2.5vw;background:var(--paper);transition:background .4s;color:var(--sub)}
+#status{margin-right:auto;font:13px Arial,sans-serif;padding-left:12px}
+#types,#tools{position:absolute;background:var(--ink);color:var(--paper);padding:3px 9px;align-items:center;border-radius:5px;box-shadow:0 6px 30px #0002;animation:pop .25s var(--ease)}
+#types{right:3vw;top:60px}#types:not([hidden]),#tools:not([hidden]){display:flex}
+#tools{position:fixed;z-index:6}#types input{accent-color:var(--rust)}
+#sans{font-family:sans-serif}
+@keyframes pop{from{opacity:0;translate:0 5px}}
+section{width:min(650px,82%);margin:3vh auto 0;padding-bottom:24vh;line-break:strict;overflow-wrap:anywhere}
+#picture{width:100%;overflow:hidden;height:clamp(115px,20vh,190px);transition:height .55s var(--ease),opacity .4s}
+img{width:100%;height:100%;object-fit:cover;min-height:0;filter:saturate(.65);transition:scale 1.65s var(--ease);mix-blend-mode:multiply}
+.dark img{mix-blend-mode:normal;opacity:.8}
+#picture:hover img{scale:1.04}
+h1,article{outline:none;caret-color:var(--rust);font-family:var(--writing,var(--font))}
+h1{font-size:clamp(29px,3vw,39px);font-weight:500;letter-spacing:.045em;margin:1em 0 .72em}
+h1:empty:before{content:attr(data-hint);color:var(--sub)}
+article{font-size:var(--size,19px);line-height:2;min-height:36vh;letter-spacing:.035em}
+article p{margin:0 0 .85em}
+::selection{background:#c79b6860}
+.focus #picture{height:0;opacity:0}.focus header button:not(#focusMode),.focus #status{opacity:.28}.focus header:hover *{opacity:1!important}.focus #focusMode{color:var(--rust)}
+@media(min-width:781px){body.closed aside,.focus aside{margin-left:calc(-1 * var(--gutter))}}
+@media(max-width:780px){aside{position:fixed;inset:0 auto 0 0;translate:-101% 0;width:min(80vw,320px)}.opened aside{translate:0}.opened #shade{position:fixed;inset:0;background:#0005;z-index:4}main header{height:56px}section{width:87%;margin:10px auto}#picture{height:17vh}article{font-size:var(--size,17px)}#status{padding:0}header button{width:36px}#types{top:50px}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+nav button{display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;min-width:0}
+nav strong,nav small{width:100%;min-width:0;text-align:left}
+aside{overflow-x:hidden}
