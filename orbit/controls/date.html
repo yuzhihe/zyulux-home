@@ -11,8 +11,9 @@
 .flatpickr-day.selected,.flatpickr-day.startRange,.flatpickr-day.endRange{border-color:#191919!important;background:#191919!important;color:white!important}
 @media(prefers-reduced-motion:reduce){#quick:before{transition:none}}
 </style>
+<script src=flatpickr.min.js></script>
 <main><div id=strip></div><input id=dates><footer><output id=range>Select dates</output><button id=clearBtn>Clear</button></footer><div id=quick role=group aria-label="Quick ranges"><button id=week>This week</button><button id=month>This month</button><button id=next>Next 7 days</button></div></main>
-<script src=flatpickr.min.js></script><script>
+<script>
 for(let i=0;i<31;i++){let t=document.createElement('i');t.style.setProperty('--i',i);strip.append(t)}
 function paint(v){let n=v.length>1?1+Math.round((v[1]-v[0])/86400000):v.length;[...strip.children].forEach((t,i)=>t.classList.toggle('on',i<n))}
 let cal=flatpickr(dates,{mode:'range',inline:true,locale:{firstDayOfWeek:1},disableMobile:true,onChange:v=>{paint(v);highlight(v);let fmt=x=>x.toLocaleDateString('en-GB',{day:'numeric',month:'short'});range.textContent=v.length===2?v.map(fmt).join(' – ')+' · '+(1+Math.round((v[1]-v[0])/86400000))+ (v[1].getTime()===v[0].getTime()?' day':' days'):v.length?'From '+fmt(v[0]):'Select dates'}})
