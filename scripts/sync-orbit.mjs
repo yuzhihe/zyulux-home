@@ -20,6 +20,13 @@ collect()
 for (const file of ['index.html','web/index.html','controls/index.html','switch.js','switch.css']) {
   if (!files.has(file)) throw Error('Missing ' + file)
 }
+for (const category of ['web', 'controls']) {
+  const nav = readFileSync(join(source,category,'index.html'),'utf8')
+  for (const [,link] of nav.matchAll(/data-file=["']([^"']+)["']/g)) {
+    const path = join(category,link,link.endsWith('/') ? 'index.html' : '')
+    if (!files.has(path)) throw Error('Missing work: ' + path)
+  }
+}
 const manifest = new URL('./orbit-files.json', import.meta.url)
 for (const path of JSON.parse(readFileSync(manifest))) {
   if (!files.has(path)) rmSync(join(target,path), {force:true})
