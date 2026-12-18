@@ -60,6 +60,7 @@ test('local light varies continuously throughout the day including midnight',()=
   let prev=lightAt(0);
   for(let m=1;m<=1440;m++){
     const next=lightAt(m%1440/60);
+    assert.ok(next.level>=.88 && next.level<=1.025);
     assert.ok(Math.abs(next.level-prev.level)<.01);
     assert.ok(next.rgb.every((v,i)=>Math.abs(v-prev.rgb[i])<4));
     prev=next;

@@ -435,37 +435,27 @@
     function revealLandscape(){
       if(poster.naturalWidth) stage.classList.add('is-loaded');
     }
-    // Local clock, no location or network needed. Each stop controls light
-    // level, residual chroma, sepia, hue rotation and reflected RGB.
+    // Keep the photograph's own colour. Only the weak reflected light
+    // varies in temperature. Time, exposure multiplier, reflected RGB.
     function lightAt(hour){
       const stops=[
-        [0,.435,.12,.53,171,126,162,221],
-        [4,.445,.14,.51,171,131,166,223],
-        [5.5,.64,.42,.36,215,200,167,197],
-        [7,1,.97,.14,-8,255,185,131],
-        [9,1.06,.92,.06,0,255,226,193],
-        [12.5,1.09,.40,.08,180,227,240,255],
-        [15,1.05,.82,.08,0,255,232,201],
-        [17.5,.95,1.22,.18,-12,255,173,100],
-        [18.75,.74,.93,.25,-36,243,144,124],
-        [20,.49,.28,.47,-176,142,166,226],
-        [24,.435,.12,.53,-189,126,162,221]
+        [0,.88,220,226,235],
+        [4,.89,222,228,236],
+        [5.5,.95,249,230,209],
+        [7,1,255,224,191],
+        [12.5,1.025,249,246,239],
+        [15,1.01,255,238,214],
+        [17.5,.985,255,216,176],
+        [18.75,.96,252,222,196],
+        [20,.93,236,229,222],
+        [22,.90,224,227,234],
+        [24,.88,220,226,235]
       ];
       const i=stops.findIndex(row=>row[0]>hour);
       const a=stops[i-1], b=stops[i];
       const t=(hour-a[0])/(b[0]-a[0]), k=t*t*(3-2*t);
-      let [level,chroma,sepia,hue,...rgb]=a.slice(1).map((v,j)=>{
-        const delta=b[j+1]-v;
-        return v+k*(j===3 ? ((delta+540)%360)-180 : delta);
-      });
-      // Cross neutral between warm and cool daylight without rotating through green.
-      if(Math.abs(a[4]-b[4])===180){
-        const signed=a[2]*(1-k)-b[2]*k;
-        hue=signed>=0 ? a[4] : b[4];
-        chroma=Math.abs(signed);
-        sepia=chroma*(signed>=0 ? a[3]/a[2] : b[3]/b[2]);
-      }
-      return {level,chroma,sepia,hue,rgb:rgb.map(Math.round)};
+      const [level,...rgb]=a.slice(1).map((v,j)=>v+k*(b[j+1]-v));
+      return {level,rgb:rgb.map(Math.round)};
     }
     function driftRate(seconds){
       return .34+1.02*Math.pow(Math.max(0,1-seconds/6),3);
@@ -481,10 +471,9 @@
       clearTimeout(clockTimer);
       const now=new Date();
       daylight=lightAt(now.getHours()+now.getMinutes()/60);
-      const {level,chroma,sepia,hue}=daylight;
-      const grade='saturate('+chroma+') sepia('+sepia+') hue-rotate('+hue+'deg) ';
-      stage.style.setProperty('--sky-grade',grade+'brightness('+level+')');
-      stage.style.setProperty('--wall-grade',grade+'brightness('+Math.pow(level,1.16)+')');
+      const {level}=daylight;
+      stage.style.setProperty('--sky-grade','brightness('+level+')');
+      stage.style.setProperty('--wall-grade','brightness('+(1+.7*(level-1))+')');
       pullback?.relight();
       clockTimer=setTimeout(updateClock,60000-now.getSeconds()*1000);
     }
@@ -773,11 +762,11 @@
             spCtx.fillRect(-1,-1,2,2);
             spCtx.restore();
           }
-          pool(219,91,11,62,.36);
-          pool(211,155,39,6,.32);
-          pool(201,168,94,25,.17,.06);
-          pool(86,94,28,66,.21,.12);
-          pool(174,28,88,15,.12);
+          pool(219,91,11,62,.12);
+          pool(211,155,39,6,.11);
+          pool(201,168,94,25,.05,.06);
+          pool(86,94,28,66,.065,.12);
+          pool(174,28,88,15,.04);
           spCtx.globalCompositeOperation='destination-in';
           spCtx.drawImage(photo,0,0,344,192);
           spCtx.globalCompositeOperation='source-over';
