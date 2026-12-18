@@ -20,34 +20,17 @@
 
     .stage { --card-x:10px; --card-y:10px; --card-width:calc(73.05% - 10px); --card-height:calc(100% - 20px); --project-row:44px; --project-margin:11px; --project-padding:9px; position:relative; width:100vw; height:100vh; height:100dvh; overflow:hidden; background:var(--ink); isolation:isolate; }
     .landscape { position:absolute; inset:0; width:100%; height:100%; overflow:hidden; border-radius:0; transition:inset .42s var(--ease),width .42s var(--ease),height .42s var(--ease),border-radius .42s var(--ease); z-index:1; background:#0d131e; }
+    /* Decorative media must not paint a full-viewport selection highlight. */
+    .landscape,.landscape * { -webkit-user-select:none; user-select:none; }
+    .landscape :is(img,video,canvas) { -webkit-user-drag:none; pointer-events:none; }
+    .landscape::selection,.landscape *::selection { background:transparent; }
     .landscape-media { position:absolute; inset:0; width:100%; height:100%; transition:transform .50s var(--ease),opacity .45s ease; }
     .landscape-media img,.landscape-video { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; object-position:50% 50%; display:block; }
     .landscape-video { opacity:0; transition:opacity .65s ease; }
     .landscape-video.is-ready { opacity:1; }
-    /* Act 2: 45-degree diagonal halftone dot screen + subtle vignette (pure alpha, zero GPU readback stutter) */
-    .mask-halftone {
-      position:absolute; inset:0; z-index:2; pointer-events:none; opacity:0;
-      background-image:
-        radial-gradient(circle, rgba(12,18,28,.42) 1.05px, transparent 1.35px),
-        radial-gradient(circle, rgba(12,18,28,.42) 1.05px, transparent 1.35px),
-        radial-gradient(circle, rgba(244,228,198,.13) 0.85px, transparent 1.15px),
-        radial-gradient(ellipse 84% 76% at 48% 44%, transparent 44%, rgba(4,7,13,.24) 100%);
-      background-size:6px 6px, 6px 6px, 6px 6px, 100% 100%;
-      background-position:0 0, 3px 3px, 1.5px 1.5px, 0 0;
-    }
-    /* Act 3: Deep night twilight veil layered over the halftone screen */
-    .mask-night {
-      position:absolute; inset:0; z-index:3; pointer-events:none; opacity:0;
-      background:
-        radial-gradient(ellipse 64% 34% at 38% 30%, rgba(128,168,214,.16) 0%, transparent 70%),
-        linear-gradient(180deg, rgba(6,13,28,.56) 0%, rgba(10,20,40,.22) 34%, rgba(8,16,32,.36) 58%, rgba(4,8,18,.64) 100%),
-        radial-gradient(ellipse 82% 72% at 46% 42%, transparent 38%, rgba(3,6,14,.42) 100%);
-    }
-    .stage[data-act="2"] .mask-halftone,
-    .stage[data-act="3"] .mask-halftone { opacity:1; }
-    .stage[data-act="3"] .mask-night { opacity:1; }
-    .stage[data-act="1"] .act-masks,
-    .stage[data-act="4"] .act-masks { visibility:hidden; }
+    .sky-camera,.room-still { filter:var(--sky-grade,none); }
+    #roomPhoto { filter:var(--wall-grade,none); }
+    #roomSpill { transition:opacity .35s linear; }
     html.pullback { --pull-travel:140svh; --story-travel:80svh; overflow-y:auto; }
     /* Reveal the native desktop scrollbar at the right edge. At rest the
        landing image retains its original full-bleed viewport and crop. */
@@ -62,10 +45,9 @@
     .pullback body { height:calc(100dvh + var(--pull-travel) + var(--story-travel)); }
     .pullback .stage { position:fixed; inset:0 auto auto 0; }
     html.menu-locked,html.menu-locked body { overflow:hidden; overscroll-behavior:none; }
-    .sky-window,.sky-camera,.landscape-center,.landscape-zoom,.act-masks,.room-scene { position:absolute; inset:0; }
+    .sky-window,.sky-camera,.landscape-center,.landscape-zoom,.room-scene { position:absolute; inset:0; }
     .sky-window { z-index:1; }
     .sky-camera,.room-frame,.room-wash,.room-rim { transform-origin:0 0; }
-    .act-masks { pointer-events:none; will-change:opacity; }
     .room-scene { z-index:2; pointer-events:none; opacity:0; contain:layout style; }
     .stage.pullback-ready .sky-camera,.stage.pullback-ready .room-frame,
     .stage.pullback-ready .matte-bar,.stage.pullback-ready .room-wash,.stage.pullback-ready .room-rim { will-change:transform,opacity; }
@@ -78,10 +60,7 @@
     .room-exposure,.room-spill { pointer-events:none; will-change:opacity; }
     .room-rim { position:absolute; left:0; top:0; border-radius:2px; opacity:0; pointer-events:none;
       box-shadow:inset 0 1px rgb(255 255 255 / .056),inset 0 0 0 1px rgb(255 255 255 / .025); }
-    .room-night,.room-dark { opacity:0; }
     .wash-wrap,.rim-wrap { position:absolute; inset:0; pointer-events:none; }
-    .stage.is-blackout .room-dark { opacity:1; }
-    .stage.is-blackout :is(.wash-wrap,.rim-wrap) { opacity:0; }
     .story { display:none; position:absolute; z-index:3; pointer-events:none; color:#f2f2f0;
       font:400 clamp(20px,2.15vw,30px)/1.48 Georgia,'Times New Roman',serif; letter-spacing:-.032em; }
     .pullback .story { display:block; }
@@ -107,10 +86,6 @@
       .matte-bar { display:none; }
       .pullback .room-scene { background:var(--ink); transition:opacity 180ms ease!important; }
     }
-    .loop-mask { position:absolute; inset:0; z-index:4; pointer-events:none; background:var(--ink); opacity:0; will-change:opacity; }
-    .loop-mask,.room-dark,.wash-wrap,.rim-wrap { transition:opacity 1.2s cubic-bezier(.4,0,.2,1); }
-    .loop-mask.is-black { opacity:1; }
-    .loop-mask.is-black,.stage.is-blackout :is(.room-dark,.wash-wrap,.rim-wrap) { transition:opacity 1.05s cubic-bezier(.4,0,.6,1); }
     .stage:not(.is-loaded) .landscape-media { opacity:0; }
     @starting-style { .stage.is-loaded .landscape-media { opacity:0; } }
     .landscape::after { content:""; position:absolute; inset:0; z-index:5; background:#000; opacity:0; transition:opacity .38s ease; pointer-events:none; }
@@ -118,9 +93,20 @@
     .stage.is-open .landscape-media { transform:scale(1.055); }
     .stage.is-open .landscape::after { opacity:.26; }
 
-    .menu-toggle { position:fixed; z-index:5; top:16px; right:16px; border:0; background:var(--paper); color:#111; height:30px; width:82px; padding:0 11px; border-radius:30px; display:flex; align-items:center; justify-content:center; gap:7px; cursor:pointer; font:500 11px/1 Arial,Helvetica,sans-serif; transition:width .30s var(--ease),padding .30s var(--ease),gap .30s var(--ease),transform .22s var(--ease); }
+    .menu-toggle { position:fixed; z-index:5; top:16px; right:16px; border:0; background:var(--paper); color:#111; height:30px; width:90px; padding:0 11px; border-radius:30px; display:flex; align-items:center; justify-content:center; gap:7px; cursor:pointer; font:500 11px/1 Arial,Helvetica,sans-serif; transition:width .30s var(--ease),padding .30s var(--ease),gap .30s var(--ease),transform .22s var(--ease); }
+    @font-face {
+      font-family:Fraunces;
+      src:url("assets/fraunces-latin.woff2") format("woff2");
+      font-weight:100 900;
+      font-display:swap;
+    }
     .menu-toggle:hover { transform:scale(1.055); }
-    .menu-toggle .label { display:block; white-space:nowrap; max-width:44px; overflow:hidden; opacity:1; transition:max-width .22s var(--ease) .05s,opacity .14s ease .11s; }
+    .menu-toggle .label {
+      font:520 14px/18px Fraunces,Georgia,serif;
+      font-variation-settings:"opsz" 52,"SOFT" 38,"WONK" 1;
+      letter-spacing:-.035em;
+    }
+    .menu-toggle .label { display:block; white-space:nowrap; max-width:51px; overflow:hidden; opacity:1; transition:max-width .22s var(--ease) .05s,opacity .14s ease .11s; }
     .menu-toggle .mark { position:relative; width:10px; height:10px; display:block; flex:none; }
     .menu-toggle .mark::before,.menu-toggle .mark::after { content:""; position:absolute; background:#111; border-radius:1px; left:0; top:4.5px; width:10px; height:1px; transition:transform .28s var(--ease); }
     .menu-toggle .mark::after { transform:rotate(90deg); }
@@ -202,7 +188,7 @@
   </style>
 </head>
 <body>
-  <main class="stage" id="stage" data-act="1">
+  <main class="stage" id="stage">
     <div class="landscape" id="landscape" aria-hidden="true">
       <div class="sky-window" id="skyWindow">
         <div class="sky-camera" id="skyCamera">
@@ -210,18 +196,13 @@
             <div class="landscape-zoom">
               <div class="landscape-media" id="landscapeMedia">
                 <img src="assets/cloud-sea-poster.webp" alt="" />
-                <video class="landscape-video" id="landscapeVideo" autoplay muted playsinline preload="auto" poster="assets/cloud-sea-poster.webp">
-                  <source src="assets/cloud-sea.mp4" type="video/mp4" />
+                <video class="landscape-video" id="landscapeVideo" loop muted playsinline preload="auto" poster="assets/cloud-sea-poster.webp">
+                  <source src="assets/cloud-drift.mp4" type="video/mp4" />
                 </video>
               </div>
             </div>
           </div>
         </div>
-        <div class="act-masks" id="actMasks">
-          <div class="mask-halftone"></div>
-          <div class="mask-night"></div>
-        </div>
-        <div class="loop-mask" id="loopMask"></div>
       </div>
       <div class="room-scene" id="roomScene">
         <div class="matte-bar" id="matteTop"></div>
@@ -232,10 +213,8 @@
         <div class="room-frame" id="roomFrame">
           <div class="room-still" id="roomStill"></div>
           <img id="roomPhoto" alt="" />
-          <img class="room-night" id="roomNight" alt="" />
           <canvas class="room-exposure" id="roomExposure" width="688" height="384"></canvas>
           <canvas class="room-spill" id="roomSpill" width="344" height="192"></canvas>
-          <img class="room-dark" id="roomDark" alt="" />
         </div>
         <div class="rim-wrap"><div class="room-rim" id="roomRim"></div></div>
       </div>
@@ -285,7 +264,6 @@
     const landscape=document.getElementById('landscape');
     const media=document.getElementById('landscapeMedia');
     const video=document.getElementById('landscapeVideo');
-    const loopMask=document.getElementById('loopMask');
     let menuOpen=false;
     let motion=null,prepareTimer=0,lastToggle=-Infinity;
     const poster=media ? media.querySelector('img') : landscape.querySelector('img');
@@ -457,97 +435,93 @@
     function revealLandscape(){
       if(poster.naturalWidth) stage.classList.add('is-loaded');
     }
-    // 3-act sequence -> Act 1: original video, Act 2: halftone dots, Act 3: halftone + night, Act 4: static original photo forever.
-    let act=1,sequenceDone=false,loopTimer=0,holdTimer=0,fadingOut=false;
-    function clearLoopTimers(){
-      clearTimeout(loopTimer);clearTimeout(holdTimer);loopTimer=0;holdTimer=0;
-    }
-    function setBlackout(on){
-      loopMask?.classList.toggle('is-black',on);
-      stage.classList.toggle('is-blackout',on);
-    }
-    function setAct(nextAct){
-      act=nextAct;
-      stage.setAttribute?.('data-act',String(nextAct));
-      pullback?.sync();
-    }
-    function finishResetAndBrighten(){
-      if(!video || !loopMask) return;
-      if(!reducedMotion.matches && !document.hidden) video.play().catch(()=>{});
-      holdTimer=setTimeout(()=>{
-        setBlackout(false);
-        holdTimer=setTimeout(()=>{
-          fadingOut=false;
-          scheduleLoopFade();
-        },250);
-      },80);
-    }
-    function triggerBlackTransition(){
-      if(!video || !loopMask || fadingOut || sequenceDone || reducedMotion.matches || document.hidden) return;
-      fadingOut=true;
-      clearLoopTimers();
-      setBlackout(true);
-      loopTimer=setTimeout(()=>{
-        if(act>=3){
-          // End of Act 3 -> settle permanently on the static original image
-          sequenceDone=true;
-          setAct(4);
-          video.pause();
-          video.classList.remove('is-ready');
-          holdTimer=setTimeout(()=>{
-            setBlackout(false);
-            fadingOut=false;
-          },100);
-          return;
-        }
-        setAct(act+1);
-        let done=false;
-        const onSeeked=()=>{
-          if(done) return;
-          done=true;
-          video.removeEventListener('seeked',onSeeked);
-          finishResetAndBrighten();
-        };
-        video.addEventListener('seeked',onSeeked);
-        try { video.currentTime=0; } catch {}
-        holdTimer=setTimeout(onSeeked,180);
-      },1050);
-    }
-    function scheduleLoopFade(){
-      if(fadingOut || sequenceDone) return;
-      clearLoopTimers();
-      if(!video || !loopMask || video.paused || reducedMotion.matches || document.hidden) return;
-      const dur=video.duration;
-      if(!Number.isFinite(dur) || dur<=2.4) return;
-      const fadeStart=dur-1.12;
-      const delayMs=(fadeStart-video.currentTime)*1000;
-      if(delayMs<=20 && video.currentTime>1){
-        triggerBlackTransition();
-      } else if(delayMs>20){
-        loopTimer=setTimeout(triggerBlackTransition,delayMs);
+    // Local clock, no location or network needed. Each stop controls light
+    // level, residual chroma, sepia, hue rotation and reflected RGB.
+    function lightAt(hour){
+      const stops=[
+        [0,.435,.12,.53,171,126,162,221],
+        [4,.445,.14,.51,171,131,166,223],
+        [5.5,.64,.42,.36,215,200,167,197],
+        [7,1,.97,.14,-8,255,185,131],
+        [9,1.06,.92,.06,0,255,226,193],
+        [12.5,1.09,.40,.08,180,227,240,255],
+        [15,1.05,.82,.08,0,255,232,201],
+        [17.5,.95,1.22,.18,-12,255,173,100],
+        [18.75,.74,.93,.25,-36,243,144,124],
+        [20,.49,.28,.47,-176,142,166,226],
+        [24,.435,.12,.53,-189,126,162,221]
+      ];
+      const i=stops.findIndex(row=>row[0]>hour);
+      const a=stops[i-1], b=stops[i];
+      const t=(hour-a[0])/(b[0]-a[0]), k=t*t*(3-2*t);
+      let [level,chroma,sepia,hue,...rgb]=a.slice(1).map((v,j)=>{
+        const delta=b[j+1]-v;
+        return v+k*(j===3 ? ((delta+540)%360)-180 : delta);
+      });
+      // Cross neutral between warm and cool daylight without rotating through green.
+      if(Math.abs(a[4]-b[4])===180){
+        const signed=a[2]*(1-k)-b[2]*k;
+        hue=signed>=0 ? a[4] : b[4];
+        chroma=Math.abs(signed);
+        sepia=chroma*(signed>=0 ? a[3]/a[2] : b[3]/b[2]);
       }
+      return {level,chroma,sepia,hue,rgb:rgb.map(Math.round)};
+    }
+    function driftRate(seconds){
+      return .34+1.02*Math.pow(Math.max(0,1-seconds/6),3);
+    }
+    // Sunlit cloud luminance sampled from the encoded loop at 16-frame intervals.
+    function cloudLight(phase){
+      const samples=[112,114,117,119,121,123,126,128,129,131,132,133,134,135,135,135,136,136,136,133,127,122,118,115,112];
+      const x=(phase%1)*(samples.length-1), i=Math.floor(x);
+      return (samples[i]+(samples[i+1]-samples[i])*(x-i)-112)/24;
+    }
+    let daylight, clockTimer, rateTimer, elapsed=0, playingSince=null;
+    function updateClock(){
+      clearTimeout(clockTimer);
+      const now=new Date();
+      daylight=lightAt(now.getHours()+now.getMinutes()/60);
+      const {level,chroma,sepia,hue}=daylight;
+      const grade='saturate('+chroma+') sepia('+sepia+') hue-rotate('+hue+'deg) ';
+      stage.style.setProperty('--sky-grade',grade+'brightness('+level+')');
+      stage.style.setProperty('--wall-grade',grade+'brightness('+Math.pow(level,1.16)+')');
+      pullback?.relight();
+      clockTimer=setTimeout(updateClock,60000-now.getSeconds()*1000);
+    }
+    function ramp(){
+      clearTimeout(rateTimer);
+      const time=elapsed+(playingSince===null ? 0 : (performance.now()-playingSince)/1000);
+      video.playbackRate=driftRate(time);
+      if(time<6 && playingSince!==null) rateTimer=setTimeout(ramp,100);
+    }
+    function freezeRate(){
+      if(playingSince!==null) elapsed+=(performance.now()-playingSince)/1000;
+      playingSince=null;
+      clearTimeout(rateTimer);
     }
     function syncVideo(){
-      if(!video || sequenceDone) return;
-      if(reducedMotion.matches || document.hidden){
-        fadingOut=false;setBlackout(false);
-        clearLoopTimers();
+      if(!video) return;
+      if(document.hidden || reducedMotion.matches){
+        freezeRate();
         video.pause();
+        if(reducedMotion.matches) video.classList.remove('is-ready');
       } else {
-        video.play().then(scheduleLoopFade).catch(()=>{});
+        ramp();
+        video.play().catch(()=>video.classList.remove('is-ready'));
       }
     }
-    video?.addEventListener('canplay',()=>{ if(!sequenceDone){ video.classList.add('is-ready'); syncVideo(); } });
-    video?.addEventListener('playing',scheduleLoopFade);
-    video?.addEventListener('timeupdate',()=>{
-      if(!fadingOut && !sequenceDone && Number.isFinite(video.duration) && video.duration>2.4 && video.currentTime>1 && video.currentTime>=video.duration-1.12){
-        triggerBlackTransition();
-      }
+    video?.addEventListener('playing',()=>{
+      video.classList.add('is-ready');
+      if(playingSince===null) playingSince=performance.now();
+      ramp();
     });
-    video?.addEventListener('ended',()=>{
-      if(!fadingOut && !sequenceDone) triggerBlackTransition();
+    video?.addEventListener('waiting',freezeRate);
+    video?.addEventListener('error',()=>{freezeRate();video.classList.remove('is-ready');});
+    document.addEventListener('visibilitychange',()=>{
+      if(document.hidden) clearTimeout(clockTimer);
+      else if(video) updateClock();
+      syncVideo();
     });
-    document.addEventListener('visibilitychange',syncVideo);
     poster.addEventListener('load',()=>{revealLandscape();media?.dispatchEvent?.(new Event('load'));prepareMotion();});
     if(poster.complete){revealLandscape();prepareMotion();}
     reducedMotion.addEventListener('change',()=>{
@@ -559,10 +533,17 @@
       const smooth=x=>x*x*(3-2*x);
       const p=clamp(progress,0,1), t=smooth(p);
       const {width:w,height:h}=viewport;
-      const {act=1}=opts;
+
       const iw=1376, ih=768, left=494.5, top=189.5, aw=382.5, ah=360.3;
       const start=Math.max((w+8)/aw,((viewport.largeHeight ?? h)+8)/ah);
-      const end=Math.min(w*(w<=700 && h>w ? .86 : .5)/iw,h*.76/ih,1);
+      const finalScale=Math.min(w*(w<=700 && h>w ? .86 : .5)/iw,h*.76/ih,1);
+      // At the first stop, cover the desktop with the room. On touch
+      // screens keep the entire photograph inside a narrow black margin.
+      const roomScale=viewport.touch
+        ? Math.min(.94*w/iw,.94*(viewport.visibleHeight ?? h)/ih)
+        : Math.max((w+8)/iw,((viewport.visibleHeight ?? h)+8)/ih);
+      const q=smooth(clamp(opts.storyProgress ?? 1,0,1));
+      const end=roomScale*Math.pow(finalScale/roomScale,q);
       const scale=start*Math.pow(end/start,t);
       const cx=w/2+(left+aw/2-iw/2)*scale*t;
       const cy=h/2+(top+ah/2-ih/2)*scale*t;
@@ -586,15 +567,8 @@
       const homeY=viewport.positionY ?? (w<=700 ? .5 : .52);
       const skyX=clamp((w-sw)/2*(1-t)+(cx-.18*aperture.w-.365*sw)*t,r-sw,l);
       const skyY=clamp(((lensHeight-sh)*homeY+(h-lensHeight)/2)*(1-t)+(cy-.10*aperture.h-.30*sh)*t,b-sh,u);
-      const mask=1-smooth(Math.min(1,p/.30));
-      const night=act===3 ? mask : 0;
-      const halftone=act===2 ? mask : 0;
-      const baseExposure=.64*(1-smooth(Math.min(1,p/.90)));
-      const baseGlow=.50*(1-smooth(Math.min(1,p/.82)));
-      return {scale,x,y,aperture,skyScale,skyX,skyY,mask,plateFinish:smooth(clamp((p-.68)/.32,0,1)),
-        unlit:Math.min(1,.88*night+.24*halftone),
-        exposure:Math.min(.86,baseExposure+.16*night+.06*halftone),
-        glow:baseGlow*(1-.92*night-.30*halftone)};
+      return {scale,x,y,aperture,skyScale,skyX,skyY,plateFinish:smooth(clamp((p-.68)/.32,0,1)),
+        exposure:.64*(1-smooth(Math.min(1,p/.9)))};
     }
     function storyLayout(height, roomH, storyH, topPadding, bottomPadding){
       const gap=Math.max(28,Math.min(48,height*.045));
@@ -630,25 +604,6 @@
           frame.opacity!==before.opacity || frame.opacity!==after.opacity;
       });
     }
-    function buildActKeyframes(viewport, distance, storyDistance, act=1){
-      const total=distance+storyDistance, split=distance/total;
-      const pStops=sampleStops(32,[.002,.30,.68,.82,.90]);
-      const unlit=[], exposure=[], spill=[], mask=[];
-      for(const p of pStops){
-        const g=computePullback(p,viewport,{act});
-        const offset=p*split;
-        unlit.push({offset,opacity:g.unlit});
-        exposure.push({offset,opacity:g.exposure});
-        spill.push({offset,opacity:g.glow});
-        mask.push({offset,opacity:(act===2 || act===3) ? g.mask : 1});
-      }
-      unlit.push({offset:1,opacity:0});
-      exposure.push({offset:1,opacity:0});
-      spill.push({offset:1,opacity:0});
-      mask.push({offset:1,opacity:(act===2 || act===3) ? 0 : 1});
-      return {unlit:compactTrack(unlit),exposure:compactTrack(exposure),
-        spill:compactTrack(spill),mask:compactTrack(mask)};
-    }
     function buildPullbackKeyframes(viewport, distance, storyDistance, maxLift, endScale){
       const total=distance+storyDistance, split=distance/total;
       const {width,height}=viewport;
@@ -661,9 +616,9 @@
       const qStops=sampleStops(16,[.18,.46,.62,.92]).filter(q=>q>0);
 
       const sky=[], frame=[], matteTop=[], matteBottom=[], matteLeft=[], matteRight=[];
-      const rim=[], wash=[], story=[], primary=[], aside=[];
+      const exposure=[], rim=[], wash=[], story=[], primary=[], aside=[];
       const pushPoint=(offset,p,q)=>{
-        const g=computePullback(p,viewport,{act:1});
+        const g=computePullback(p,viewport,{storyProgress:q});
         const note=computeStory(q,{maxLift,reduced:false});
         const dy=(visible-height)/2-note.lift;
         const rx=g.x, ry=g.y+dy, rw=1376*g.scale, rh=768*g.scale;
@@ -673,6 +628,7 @@
           const ratio=g.skyScale/base;
           sky.push({offset,transform:mat(ratio,g.skyX-ratio*bx,g.skyY+dy-ratio*by)});
         }
+        exposure.push({offset,opacity:g.exposure});
         frame.push({offset,transform:mat(g.scale,rx,ry)});
         matteTop.push({offset,transform:`translate3d(0,${Math.min(visible,ry+.5)-visible}px,0)`});
         matteBottom.push({offset,transform:`translate3d(0,${Math.max(0,ry+rh-.5)}px,0)`});
@@ -681,14 +637,14 @@
         const rel=g.scale/endScale;
         rim.push({offset,opacity:g.plateFinish,transform:mat(rel,rx,ry)});
         wash.push({offset,opacity:g.plateFinish,transform:mat(rel,rx-.3*rw,ry-.3*rh)});
-        story.push({offset,transform:`translate3d(0,${-note.lift}px,0)`});
+        story.push({offset,transform:`translate3d(0,${384*(g.scale-endScale)-note.lift}px,0)`});
         primary.push({offset,opacity:note.line1Opacity,transform:`translate3d(0,${note.line1Y}px,0)`});
         aside.push({offset,opacity:note.line2Opacity,transform:`translate3d(0,${note.line2Y}px,0)`});
       };
       for(const p of pStops) pushPoint(p*split,p,0);
       for(const q of qStops) pushPoint(split+q*(1-split),1,q);
       const scene=[{offset:0,opacity:0},{offset:Math.min(.002,split*.004),opacity:1},{offset:1,opacity:1}];
-      return {sky,frame,scene,matteTop:compactTrack(matteTop),matteBottom:compactTrack(matteBottom),
+      return {sky,frame,scene,exposure:compactTrack(exposure),matteTop:compactTrack(matteTop),matteBottom:compactTrack(matteBottom),
         matteLeft:compactTrack(matteLeft),matteRight:compactTrack(matteRight),
         rim,wash,story:compactTrack(story),primary:compactTrack(primary),aside:compactTrack(aside)};
     }
@@ -698,19 +654,20 @@
       const get=id=>document.getElementById(id);
       const frame=get('roomFrame'),photo=get('roomPhoto');
       if(!frame || !window.ResizeObserver || !photo.decode || !window.CSS?.supports('height:140svh') || !image.animate) return;
+      const touchScreen=window.matchMedia('(pointer:coarse)');
       const root=document.documentElement,travel=get('travel'),scene=get('roomScene');
-      const sky=get('skyCamera'),masks=get('actMasks'),still=get('roomStill');
-      const nightPhoto=get('roomNight'),darkPhoto=get('roomDark');
+      const sky=get('skyCamera'),still=get('roomStill');
+
       const exposureEl=get('roomExposure'),spillEl=get('roomSpill');
       const wash=get('roomWash'),rim=get('roomRim');
       const matteTop=get('matteTop'),matteBottom=get('matteBottom'),matteLeft=get('matteLeft'),matteRight=get('matteRight');
       let ready=false,loading=false,raf=0,retreat=null,dirty=true;
       const supportsTimeline=typeof window.ScrollTimeline==='function' && typeof frame.animate==='function';
-      let timeline=null,timelineAnims=[],actAnims=[],timelineActive=false,timelineMetrics;
+      let timeline=null,timelineAnims=[],timelineActive=false,timelineMetrics;
       const story=get('story'),storyTravel=travel.firstElementChild;
       const [primary,aside]=story.children;
       let width,height,visibleHeight,largeHeight,distance,storyDistance,maxLift=0,endScale=1;
-      let lastP=-1,lastQ=-1,lastAct=-1,lastReduced=null,lastMask=-1,lastStoryWidth='';
+      let lastP=-1,lastQ=-1,lastReduced=null,lastStoryWidth='';
       let lastPulling=false,lastInert=true;
       const clearScrollEdge=()=>root.classList.remove('scroll-edge');
       window.addEventListener('pointermove',event=>{
@@ -731,19 +688,9 @@
       const matrix=(s,x,y)=>`matrix(${s},0,0,${s},${x},${y})`;
       function cancelTimelines(){
         for(const a of timelineAnims) a.cancel();
-        for(const a of actAnims) a.cancel();
-        timelineAnims=[];actAnims=[];timelineActive=false;
+
+        timelineAnims=[];timelineActive=false;
         timelineMetrics=undefined;
-      }
-      function rebuildActTimelines(){
-        if(!timelineActive || !timeline) return;
-        for(const a of actAnims) a.cancel();
-        const viewport={width,height,visibleHeight,largeHeight,positionY:motion && width>700 ? .52 : .5};
-        const kf=buildActKeyframes(viewport,distance,storyDistance,act);
-        const opts={timeline,fill:'both',easing:'linear'};
-        actAnims=[exposureEl.animate(kf.exposure,opts),spillEl.animate(kf.spill,opts)];
-        // Acts 1 and 4 use the CSS base values for the unlit room and sky mask.
-        if(act===2 || act===3) actAnims.push(nightPhoto.animate(kf.unlit,opts),masks.animate(kf.mask,opts));
       }
       function rebuildTimelines(){
         if(!supportsTimeline || reducedMotion.matches || !ready || distance<=0 || storyDistance<=0){
@@ -757,11 +704,11 @@
         timelineMetrics=metrics;
         const source=document.scrollingElement || document.documentElement;
         timeline=new ScrollTimeline({source,axis:'block'});
-        const viewport={width,height,visibleHeight,largeHeight,positionY};
+        const viewport={width,height,visibleHeight,largeHeight,touch:touchScreen.matches,positionY};
         const kf=buildPullbackKeyframes(viewport,distance,storyDistance,maxLift,endScale);
         const opts={timeline,fill:'both',easing:'linear'};
         // Clear any prior inline fallback overrides so ScrollTimeline owns compositor transforms/opacity.
-        for(const el of [sky,frame,scene,nightPhoto,exposureEl,spillEl,masks,matteTop,matteBottom,matteLeft,matteRight,rim,wash,story,primary,aside]){
+        for(const el of [sky,frame,scene,exposureEl,matteTop,matteBottom,matteLeft,matteRight,rim,wash,story,primary,aside]){
           el.style.removeProperty('transform');
           el.style.removeProperty('opacity');
         }
@@ -769,6 +716,7 @@
           sky.animate(kf.sky,opts),
           frame.animate(kf.frame,opts),
           scene.animate(kf.scene,opts),
+          exposureEl.animate(kf.exposure,opts),
           matteTop.animate(kf.matteTop,opts),
           matteBottom.animate(kf.matteBottom,opts),
           matteLeft.animate(kf.matteLeft,opts),
@@ -780,7 +728,7 @@
           aside.animate(kf.aside,opts)
         ];
         timelineActive=true;
-        rebuildActTimelines();
+
         syncScrollFlags();
       }
       function syncScrollFlags(y=window.scrollY){
@@ -789,8 +737,15 @@
         const inert=!(ready && storyDistance>0 && y>=distance+storyDistance*.35);
         if(inert!==lastInert){lastInert=inert;story.inert=inert;}
       }
+      function reflect(){
+        const light=video?.duration && !reducedMotion.matches ? cloudLight(video.currentTime/video.duration) : .5;
+        spillEl.style.opacity=Math.min(1,daylight.level*(.45+.45*light));
+      }
+      video?.addEventListener('timeupdate',()=>{
+        if(ready && window.scrollY>0 && !document.hidden) reflect();
+      });
       function bakeTextures(){
-        // Pre-bake alpha-masked lighting & wall wash once so scroll stays 100% GPU transform/opacity (0 mask repaints).
+        // Paint the light maps only on load and clock changes.
         const exCtx=exposureEl.getContext('2d');
         if(exCtx){
           exCtx.clearRect(0,0,688,384);
@@ -800,21 +755,32 @@
           exCtx.fillStyle='#060e1b';
           exCtx.fillRect(0,0,688,384);
         }
+        // Elliptical pools follow the floor perspective, the lit reveal,
+        // the facing wall and the broad, indirect ceiling bounce.
         const spCtx=spillEl.getContext('2d');
+        const color=daylight.rgb.join(',');
         if(spCtx){
           spCtx.clearRect(0,0,344,192);
-          spCtx.globalCompositeOperation='source-over';
+          function pool(x,y,w,h,strength,angle=0){
+            spCtx.save();
+            spCtx.translate(x,y);
+            spCtx.rotate(angle);
+            spCtx.scale(w,h);
+            const g=spCtx.createRadialGradient(0,0,0,0,0,1);
+            g.addColorStop(0,'rgba('+color+','+strength+')');
+            g.addColorStop(1,'rgba('+color+',0)');
+            spCtx.fillStyle=g;
+            spCtx.fillRect(-1,-1,2,2);
+            spCtx.restore();
+          }
+          pool(219,91,11,62,.36);
+          pool(211,155,39,6,.32);
+          pool(201,168,94,25,.17,.06);
+          pool(86,94,28,66,.21,.12);
+          pool(174,28,88,15,.12);
+          spCtx.globalCompositeOperation='destination-in';
           spCtx.drawImage(photo,0,0,344,192);
-          spCtx.globalCompositeOperation='source-in';
-          spCtx.save();
-          spCtx.translate(344*.52,192*.48);
-          spCtx.scale(344*.25,192*.37);
-          const g=spCtx.createRadialGradient(0,0,0,0,0,1);
-          g.addColorStop(0,'rgba(244,200,140,0.52)');
-          g.addColorStop(1,'rgba(244,200,140,0)');
-          spCtx.fillStyle=g;
-          spCtx.fillRect(-3,-3,6,6);
-          spCtx.restore();
+          spCtx.globalCompositeOperation='source-over';
         }
         const wCtx=wash.getContext('2d');
         if(wCtx){
@@ -823,8 +789,8 @@
           wCtx.translate(384*.5,216*.56);
           wCtx.scale(384*.49,216*.48);
           const g=wCtx.createRadialGradient(0,0,0,0,0,1);
-          g.addColorStop(0,'rgba(244,200,140,0.048)');
-          g.addColorStop(1,'rgba(244,200,140,0)');
+          g.addColorStop(0,'rgba('+color+','+(.048*daylight.level)+')');
+          g.addColorStop(1,'rgba('+color+',0)');
           wCtx.fillStyle=g;
           wCtx.fillRect(-3,-3,6,6);
           wCtx.restore();
@@ -856,17 +822,17 @@
         const reduced=reducedMotion.matches;
         const p=ready && distance>0 ? (scroll>=distance-1 ? 1 : Math.min(1,Math.max(0,scroll/distance))) : 0;
         const q=ready && storyDistance>0 ? (scroll>=distance+storyDistance-1 ? 1 : Math.max(0,Math.min(1,(scroll-distance)/storyDistance))) : 0;
-        if(!dirty && !retreat && p===lastP && q===lastQ && act===lastAct && reduced===lastReduced) return;
-        dirty=false;lastP=p;lastQ=q;lastAct=act;lastReduced=reduced;
+        if(!dirty && !retreat && p===lastP && q===lastQ && reduced===lastReduced) return;
+        dirty=false;lastP=p;lastQ=q;lastReduced=reduced;
 
-        const viewport={width,height,visibleHeight,largeHeight,positionY:motion && width>700 ? .52 : .5};
-        const progress=computePullback(p,viewport,{act});
-        const g=reduced ? computePullback(1,viewport) : progress;
+        const viewport={width,height,visibleHeight,largeHeight,touch:touchScreen.matches,positionY:motion && width>700 ? .52 : .5};
+        const progress=computePullback(p,viewport,{storyProgress:q});
+        const g=reduced ? computePullback(1,viewport,{storyProgress:Number(q>=.45)}) : progress;
         const note=computeStory(q,{maxLift,reduced});
         const offset=(visibleHeight-height)/2-note.lift;
 
         if(q>0 || note.lift>0){
-          story.style.transform=`translate3d(0,${-note.lift}px,0)`;
+          story.style.transform=`translate3d(0,${384*(g.scale-endScale)-note.lift}px,0)`;
           primary.style.opacity=note.line1Opacity;
           aside.style.opacity=note.line2Opacity;
           primary.style.transform=`translate3d(0,${note.line1Y}px,0)`;
@@ -885,11 +851,7 @@
         const rx=g.x, ry=g.y+offset, rw=1376*g.scale, rh=768*g.scale;
         frame.style.transform=matrix(g.scale,rx,ry);
         scene.style.opacity=reduced ? Number(p>=.45) : Number(p>0);
-        nightPhoto.style.opacity=g.unlit;
         exposureEl.style.opacity=g.exposure;
-        spillEl.style.opacity=g.glow;
-        const maskOpacity=(act===2 || act===3) ? progress.mask : 1;
-        if(maskOpacity!==lastMask || !masks.style.opacity){lastMask=maskOpacity;masks.style.opacity=maskOpacity;}
 
         if(!reduced && p>0){
           // Four GPU solid-color matte bars frame the room cleanly with zero clip-path repaint.
@@ -973,22 +935,9 @@
         loading=true;
         photo.fetchPriority='low';
         photo.src='assets/room-window.webp';
-        nightPhoto.fetchPriority=darkPhoto.fetchPriority='low';
-        nightPhoto.src=darkPhoto.src='assets/room-window-dark.webp';
-        const darkReady=Promise.all([darkPhoto.decode(),nightPhoto.decode()]).then(()=>true,()=>false);
-        Promise.all([photo.decode(),darkReady,poster.decode()]).then(([,hasDark])=>{
-          if(!hasDark){
-            // Preserve the aperture even if the unlit artwork is unavailable.
-            const flat=document.createElement('canvas');
-            flat.width=photo.naturalWidth;flat.height=photo.naturalHeight;
-            const ctx=flat.getContext('2d');
-            ctx.drawImage(photo,0,0);
-            ctx.globalCompositeOperation='source-in';
-            ctx.fillStyle='#161618';
-            ctx.fillRect(0,0,flat.width,flat.height);
-            nightPhoto.src=darkPhoto.src=flat.toDataURL();
-          }
+        Promise.all([photo.decode(),poster.decode()]).then(()=>{
           bakeTextures();
+          reflect();
           still.style.backgroundImage='url(assets/cloud-sea-poster.webp)';
           ready=true;
           stage.classList.add('pullback-ready');
@@ -1000,9 +949,66 @@
       observer.observe(stage);observer.observe(travel);observer.observe(story);observer.observe(storyTravel);
       if(poster.complete && poster.naturalWidth) load();
       else poster.addEventListener('load',load,{once:true});
-      for(const event of ['wheel','touchstart']) window.addEventListener(event,()=>{
+      // One vertical wheel gesture per scene. Native smooth scrolling drives
+      // the existing scroll timeline, including its lighting and text tracks.
+      const desktop=window.matchMedia('(hover:hover) and (pointer:fine)');
+      let lastWheel=-Infinity, direction=0, accumulated=0, target=null, started=0;
+      window.addEventListener('wheel',event=>{
+        if(!desktop.matches || menuOpen || event.defaultPrevented || !event.cancelable ||
+           event.ctrlKey || event.metaKey || event.shiftKey || event.altKey ||
+           !event.deltaY || Math.abs(event.deltaX)>=Math.abs(event.deltaY) ||
+           !root.classList.contains('pullback') || !distance || !storyDistance) return;
+        event.preventDefault();
         load();
-        if(retreat) retreat=null;
+        retreat=null;
+        const now=performance.now(), sign=Math.sign(event.deltaY), y=window.scrollY;
+        const reverse=direction!==sign;
+        const fresh=reverse || now-lastWheel>160;
+        lastWheel=now;
+        if(fresh){direction=sign;accumulated=0;}
+        // Ignore momentum even after the browser reaches the destination.
+        if(!fresh && target!==null) return;
+        if(!reverse && target!==null && Math.abs(y-target)>1 && now-started<850) return;
+        target=null;
+        accumulated+=event.deltaMode ? 12 : Math.abs(event.deltaY);
+        if(accumulated<10) return;
+        moveScene(sign);
+      },{passive:false});
+      function moveScene(sign){
+        const y=window.scrollY, bottom=Math.round(distance+storyDistance);
+        target=sign>0 ? (y<distance-1 ? distance : bottom) : (y>distance+1 ? distance : 0);
+        started=performance.now();
+        window.scrollTo({top:target,behavior:reducedMotion.matches?'instant':'smooth'});
+      }
+      // Decide once on release. Leave taps, horizontal swipes and pinch zoom alone.
+      let swipe=null;
+      window.addEventListener('touchstart',event=>{
+        swipe=null;
+        if(menuOpen || event.touches.length!==1 || window.visualViewport?.scale>1 ||
+           !root.classList.contains('pullback') || !distance || !storyDistance) return;
+        load();
+        retreat=null;
+        const point=event.touches[0];
+        swipe={x:point.clientX,y:point.clientY};
+      },{passive:true});
+      window.addEventListener('touchmove',event=>{
+        if(!swipe) return;
+        const point=event.touches[0];
+        if(event.touches.length!==1 || !event.cancelable ||
+           Math.abs(point.clientX-swipe.x)>Math.abs(point.clientY-swipe.y)){
+          swipe=null;
+          return;
+        }
+        event.preventDefault();
+      },{passive:false});
+      window.addEventListener('touchcancel',()=>{swipe=null;});
+      window.addEventListener('touchend',event=>{
+        if(!swipe) return;
+        const point=event.changedTouches[0], dy=swipe.y-point.clientY;
+        const dx=swipe.x-point.clientX;
+        swipe=null;
+        if(menuOpen || Math.abs(dy)<28 || Math.abs(dy)<=Math.abs(dx)) return;
+        moveScene(Math.sign(dy));
       },{passive:true});
       window.addEventListener('scroll',()=>{
         if(!loading) load();
@@ -1018,11 +1024,7 @@
         if(!timelineActive) schedule();
       });
       return {
-        sync(){
-          if(timelineActive){rebuildActTimelines();return;}
-          dirty=true;
-          if(ready && distance>0) schedule();
-        },
+        relight(){if(ready){bakeTextures();reflect();}},
         open(){
           if(retreat){retreat=null;return;}
           const from=window.scrollY;
@@ -1039,6 +1041,7 @@
       };
     }
     const pullback=setupPullback();
+    if(video){updateClock();syncVideo();}
     function setMenu(open){
       if(menuOpen===open) return;
       if(!open) pullback?.unlock();

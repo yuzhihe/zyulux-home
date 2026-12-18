@@ -4,8 +4,8 @@ const fs=require('node:fs');
 const vm=require('node:vm');
 const path=require('node:path');
 const html=fs.readFileSync(path.join(__dirname,'../index.html'),'utf8');
-const {computePullback:compute,computeStory,storyLayout,buildPullbackKeyframes,buildActKeyframes,compactTrack}=vm.runInNewContext(html.slice(html.indexOf('function computePullback('),
-  html.indexOf('// END pull-back geometry'))+';({computePullback,computeStory,storyLayout,buildPullbackKeyframes,buildActKeyframes,compactTrack})');
+const {computePullback:compute,computeStory,storyLayout,buildPullbackKeyframes,compactTrack}=vm.runInNewContext(html.slice(html.indexOf('function computePullback('),
+  html.indexOf('// END pull-back geometry'))+';({computePullback,computeStory,storyLayout,buildPullbackKeyframes,compactTrack})');
 const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-8,`${a} should equal ${b}`);
 for(const [width,height] of [[375,667],[390,844],[768,1024],[1366,768],[1440,900],
   [2560,1080],[844,390],[1920,440],[3440,1440]]){
@@ -30,43 +30,43 @@ for(const [width,height] of [[375,667],[390,844],[768,1024],[1366,768],[1440,900
       assert.ok(g.skyX<=Math.max(0,a.x-2)+1e-8 && g.skyY<=Math.max(0,a.y-2)+1e-8);
       assert.ok(g.skyX+2000*g.skyScale>=Math.min(width,a.x+a.w+2)-1e-8);
       assert.ok(g.skyY+1125*g.skyScale>=Math.min(height,a.y+a.h+2)-1e-8);
-      assert.ok(g.exposure>=0 && g.exposure<=.64 && g.glow>=0 && g.glow<=.50);
+      assert.ok(g.exposure>=0 && g.exposure<=.64);
     }
     const sunX=(end.skyX+.365*2000*end.skyScale-end.aperture.x)/end.aperture.w;
     const sunY=(end.skyY+.30*1125*end.skyScale-end.aperture.y)/end.aperture.h;
     assert.ok(sunX>.20 && sunX<.45 && sunY>.25 && sunY<.5);
   });
 }
-test('act colour and exposure scrub reversibly and settle to the original artwork',()=>{
-  const at=p=>compute(p,{width:390,height:844});
-  near(at(0).mask,1);near(at(.3).mask,0);near(at(1).mask,0);
-  assert.ok(at(.15).mask>0 && at(.15).mask<1);
-  near(at(0).exposure,.64);near(at(0).glow,.50);
-  near(at(.90).exposure,0);near(at(.82).glow,0);
-  near(at(1).exposure,0);near(at(1).glow,0);
+const {driftRate,cloudLight,lightAt}=vm.runInNewContext(html.slice(html.indexOf('function lightAt('),
+  html.indexOf('let daylight,'))+';({driftRate,cloudLight,lightAt})');
+
+test('original sky loops with nonlinear deceleration and no blackout',()=>{
+  assert.match(html,/<video[^>]*loop muted playsinline/);
+  assert.doesNotMatch(html,/mask-halftone|loop-mask|data-act/);
+  near(driftRate(0),1.36);
+  near(driftRate(6),.34);
+  near(driftRate(600),.34);
+  assert.ok(driftRate(0)-driftRate(2)>driftRate(2)-driftRate(4));
+  for(let s=0;s<7;s+=.1) assert.ok(driftRate(s)>=driftRate(s+.1));
 });
 
-test('room lighting follows the active sky tint until the act mask fades',()=>{
-  const viewport={width:1440,height:900};
-  const at=(p,act)=>compute(p,viewport,{act});
-  const sunrise=at(.10,1),halftone=at(.10,2),night=at(.10,3);
-  near(halftone.exposure,sunrise.exposure+.06*sunrise.mask);
-  near(halftone.glow,sunrise.glow*(1-.30*sunrise.mask));
-  near(night.exposure,sunrise.exposure+.16*sunrise.mask);
-  near(night.glow,sunrise.glow*(1-.92*sunrise.mask));
-  assert.ok(night.exposure>halftone.exposure && halftone.exposure>sunrise.exposure);
-  assert.ok(night.glow<sunrise.glow/2 && night.glow<halftone.glow);
-  assert.deepEqual(at(.10,4),sunrise);
-  assert.deepEqual(compute(.10,viewport),sunrise);
-  near(at(0,3).exposure,.80);
-  for(const [act,strength] of [[1,0],[2,.24],[3,.88],[4,0]]){
-    for(const p of [0,.10,.20,.30,.35,1]) near(at(p,act).unlit,strength*at(p,act).mask);
+test('window reflection tracks the encoded loop continuously',()=>{
+  near(cloudLight(0),cloudLight(1));
+  assert.ok(cloudLight(.7)>.9);
+  for(let i=0;i<=100;i++)assert.ok(cloudLight(i/100)>=0 && cloudLight(i/100)<=1);
+});
+
+test('local light varies continuously throughout the day including midnight',()=>{
+  let prev=lightAt(0);
+  for(let m=1;m<=1440;m++){
+    const next=lightAt(m%1440/60);
+    assert.ok(Math.abs(next.level-prev.level)<.01);
+    assert.ok(next.rgb.every((v,i)=>Math.abs(v-prev.rgb[i])<4));
+    prev=next;
   }
-  assert.ok(night.unlit>.65);
-  for(const p of [.30,1]){
-    for(const act of [2,3,4]) assert.deepEqual(at(p,act),at(p,1));
-  }
-  near(at(1,1).exposure,0);near(at(1,1).glow,0);
+  assert.ok(lightAt(12).level>lightAt(7).level && lightAt(7).level>lightAt(22).level);
+  assert.ok(lightAt(17).rgb[0]>lightAt(17).rgb[2]);
+  assert.ok(lightAt(23).rgb[0]<lightAt(23).rgb[2]);
 });
 
 test('toolbar changes preserve the room scale and meet the current crop on return',()=>{
@@ -119,7 +119,7 @@ test('settled composition protects the note on normal and shallow viewports',()=
   }
 });
 
-test('ScrollTimeline keyframes preserve endpoints, strict offsets, and act lighting',()=>{
+test('ScrollTimeline keyframes preserve endpoints, strict offsets, and exposure',()=>{
   const viewport={width:1440,height:900,visibleHeight:900,largeHeight:900,positionY:.52};
   const end=compute(1,viewport);
   const kf=buildPullbackKeyframes(viewport,1260,720,120,end.scale);
@@ -137,19 +137,8 @@ test('ScrollTimeline keyframes preserve endpoints, strict offsets, and act light
   assert.equal(kf.primary.at(-1).opacity,1);
   assert.equal(kf.aside[0].opacity,0);
   assert.equal(kf.aside.at(-1).opacity,1);
-  const act1=buildActKeyframes(viewport,1260,720,1);
-  const act3=buildActKeyframes(viewport,1260,720,3);
-  near(act1.exposure[0].opacity,.64);
-  for(const act of [1,2,3,4]){
-    const {unlit}=buildActKeyframes(viewport,1260,720,act);
-    for(const {offset,opacity} of unlit) near(opacity,compute(offset*1980/1260,viewport,{act}).unlit);
-    near(unlit.at(-1).opacity,0);
-  }
-  near(act3.exposure[0].opacity,.80);
-  near(act3.spill[0].opacity,.50*.08);
-  near(act3.mask[0].opacity,1);
-  near(act3.mask.at(-1).opacity,0);
-  near(act1.exposure.at(-1).opacity,0);
+  near(kf.exposure[0].opacity,.64);
+  near(kf.exposure.at(-1).opacity,0);
 });
 
 test('scroll tracks remove only interior samples from identical runs',()=>{
@@ -159,4 +148,21 @@ test('scroll tracks remove only interior samples from identical runs',()=>{
     [.6,'translateY(4px)',1],[.7,'translateY(4px)',1],[1,'translateY(4px)',1],
   ].map(([offset,transform,opacity])=>({offset,transform,opacity}));
   assert.deepEqual(Array.from(compactTrack(track)),[track[0],track[2],track[3],track[5],track[6],track[8]]);
+});
+
+test('second stop covers desktop and fits touch, third stop retains the note framing',()=>{
+  for(const [width,height,touch] of [[1920,948,false],[1440,900,false],[390,844,true],[844,390,true]]){
+    const view={width,height,touch};
+    const room=compute(1,view,{storyProgress:0});
+    if(touch){
+      near(room.scale,Math.min(width*.94/1376,height*.94/768));
+      assert.ok(room.x>0 && room.y>0);
+    }else assert.ok(room.x<0 && room.y<0);
+    const end=compute(1,view);
+    const tracks=buildPullbackKeyframes(view,720,420,100,end.scale);
+    const stop=tracks.frame.find(f=>f.offset===720/1140);
+    near(Number(stop.transform.slice(7).split(',')[0]),room.scale);
+    near(Number(tracks.frame.at(-1).transform.slice(7).split(',')[0]),end.scale);
+    assert.ok(room.scale>end.scale);
+  }
 });
