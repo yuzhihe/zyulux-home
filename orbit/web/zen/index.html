@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang=zh-CN><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Notes</title><link rel=stylesheet href=paper.css>
+<body>
+<aside>
+ <header><b>Notes</b><button id=add aria-label="New note" title="New note"><svg viewBox="0 0 24 24"><path d="M12 3v18M3 12h18"/></svg></button></header>
+ <nav></nav>
+</aside>
+<div id=shade></div>
+<main>
+<header><button id=list aria-label="Toggle notes" title="Notes"><svg viewBox="0 0 24 24"><rect x="2.5" y="4" width="19" height="16" rx="2"/><path d="M9 4v16M5 8h1.5M5 11h1.5"/></svg></button>
+<span id=status></span>
+<button id=font title="Typography" aria-label="Typography">Aa</button>
+<button id=night title="Switch theme" aria-label="Switch theme"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5a8.5 8.5 0 0 1 0 17Z" fill="currentColor"/></svg></button>
+<button id=exporter title="Export text" aria-label="Export text"><svg viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg></button>
+<button id=focusMode title="Focus" aria-label="Toggle focus"><svg viewBox="0 0 24 24"><path d="M3 9V4h5m8 0h5v5m0 6v5h-5m-8 0H3v-5"/></svg></button>
+<div id=types hidden><button id=serif>宋</button><button id=sans>黑</button><input aria-label="字号" type=range min=16 max=26 value=19 id=size></div>
+</header>
+<section>
+<button id=picture title="Change cover" aria-label="Change cover"><img alt=""></button>
+<h1 contenteditable="plaintext-only" data-hint="无题" aria-label="标题"></h1>
+<article contenteditable=true spellcheck=false aria-label="正文"></article>
+</section>
+</main>
+<div id=tools hidden><button data-action=bold><b>B</b></button><button data-action=italic><i>I</i></button><button data-action=underline><u>U</u></button><button data-action=removeFormat title="Remove formatting">×</button></div>
+<script src=book.js></script></body></html>

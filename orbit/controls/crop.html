@@ -1,0 +1,12 @@
+<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Crop</title><link rel=stylesheet href=base.css><link rel=stylesheet href=cropper.min.css>
+<style>body{background:#141414;color:white}main{width:min(92vw,960px)}img{max-width:100%}section{height:min(56svh,50vw)}.cropper-view-box{outline-color:#fff}.cropper-line,.cropper-point{background:white}.cropper-bg{background:#141414}button[aria-pressed=true]{color:#ff886e}header{font-size:14px;color:#b4b4b4}#measure{margin-right:auto}.cropper-dashed{transition:opacity .35s;opacity:.22}.cropper-container:active .cropper-dashed{opacity:.95}.cropper-point{transition:scale .22s}.cropper-point:hover{scale:1.8}.cropper-view-box{outline:1px solid #fffc}.cropper-crop-box{transition:box-shadow .28s}.cropper-container:active .cropper-crop-box{box-shadow:0 0 0 2px #fff6}.cropper-modal{opacity:.76}footer{font-size:15px}@media(max-width:620px){section{height:49svh}}footer{gap:6px}</style>
+<main><header><output id=measure></output><button id=turn aria-label="Rotate clockwise">Rotate</button><button id=undo>Reset</button></header><section><img src="../shadow.jpg" id=photo alt="Saturn"></section><footer><label>Open<input type=file accept="image/*" hidden></label><button data-r="0">Free</button><button data-r="1">1:1</button><button data-r="1.5">3:2</button><button id=save>Save</button></footer></main>
+<script src=cropper.min.js></script><script>
+const c=new Cropper(photo,{crop(e){measure.textContent=Math.round(e.detail.width)+' × '+Math.round(e.detail.height)},viewMode:1,autoCropArea:.72,background:false,dragMode:'move'})
+let url;document.querySelector('input').onchange=e=>{if(!e.target.files.length)return;if(url)URL.revokeObjectURL(url);c.replace(url=URL.createObjectURL(e.target.files[0]))}
+const ratios=document.querySelectorAll('[data-r]');ratios.forEach(b=>b.onclick=()=>{c.setAspectRatio(+b.dataset.r||NaN);ratios.forEach(x=>x.setAttribute('aria-pressed',x===b))})
+turn.onclick=()=>c.rotate(90)
+undo.onclick=()=>{ratios[0].click();c.reset()}
+ratios[0].setAttribute('aria-pressed','true')
+save.onclick=()=>{let a=document.createElement('a');a.download='crop.jpg';a.href=c.getCroppedCanvas({maxWidth:4096,maxHeight:4096}).toDataURL('image/jpeg',.94);a.click();save.textContent='Saved';setTimeout(()=>save.textContent='Save',1600)}
+</script></html>

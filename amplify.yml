@@ -12,3 +12,4 @@ frontend:
       - lost.html
       - favicon.ico
       - assets/**/*
+      - orbit/**/*

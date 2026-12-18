@@ -1,0 +1,63 @@
+<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Iris</title><link rel=stylesheet href=base.css>
+<style>
+body{background:#1b1c1d;color:#ddd;--accent:#fa8050}
+main{width:min(88vw,63svh,460px);text-align:center}
+#lens{width:100%;aspect-ratio:1;position:relative;border-radius:50%;cursor:grab;touch-action:none;user-select:none;isolation:isolate;box-shadow:0 2px 0 #8886 inset,0 2px 1px #000,0 18px 40px #0008;background:radial-gradient(closest-side,#111 89%,transparent 90%),repeating-conic-gradient(#0d0d0e 0deg .32deg,#525254 .4deg .65deg,#1c1c1c .76deg 1.5deg)}
+#lens:active{cursor:grabbing}
+#ring,#disc,svg,#view{position:absolute;inset:0;width:100%;height:100%;border-radius:50%}
+#disc{background:radial-gradient(closest-side,#111 68%,transparent 69%),conic-gradient(#353638,#19191a,#292929,#151515,#323234,#222,#353638);inset:5%;width:90%;height:90%;box-shadow:0 1px 2px #000,inset 0 0 0 1px #7775,inset 0 0 4px 2px black}
+#view{inset:21%;width:58%;height:58%;overflow:hidden;background:#080809;box-shadow:0 0 0 2px #090909,0 0 0 3px #333,0 0 0 7px black,0 1px 1px 8px #fff3}
+#view:after{content:'';position:absolute;inset:0;box-shadow:inset 0 0 25px 4px #000a;border-radius:50%}
+#ring text{font:14px Arial;fill:#eee}
+#ring line{stroke:#ddd;stroke-width:1.3}
+#ring .minor{stroke:#999;stroke-width:1}
+#pin{position:absolute;top:-4%;height:5.6%;width:2px;background:var(--accent);left:50%;z-index:2}
+#hole{fill:#040405}
+footer{margin:7vh auto 0;justify-content:center;gap:28px}
+button{font:300 25px Arial;width:44px;color:#aaa}
+output{font:normal 32px Georgia;width:100px;letter-spacing:-.025em}
+</style>
+<main>
+<div id=lens role=slider aria-label="Iris" tabindex=0 aria-valuemin=0 aria-valuemax=8>
+<div id=disc></div><div id=pin></div>
+<svg id=ring viewBox="-210 -210 420 420"></svg>
+<div id=view><svg viewBox="-110 -110 220 220"><defs><linearGradient id=metal x1="0" x2="0.8" y1="0" y2="1"><stop stop-color="#171818"/><stop offset=".6" stop-color="#45474a"/><stop offset="1" stop-color="#1a1b1e"/></linearGradient></defs><g id=blades></g><path id="hole"/></svg></div></div>
+<footer><button aria-label="Open" id=minus>−</button><output id=number></output><button id=plus aria-label="Close">+</button></footer>
+</main>
+<script>
+const stops=[1.4,2,2.8,4,5.6,8,11,16,22], step=32, motion=!matchMedia('(prefers-reduced-motion: reduce)').matches
+let v=3,target=3,raf=0,start
+for(let i=0;i<=96;i++){
+ let a=i*step/12
+ ring.innerHTML+='<line transform="rotate('+a+')" y1="-182" y2="'+(i%12?-176:-169)+'" class="'+(i%12?'minor':'')+'"/>'
+ if(i%12===0)ring.innerHTML+='<text transform="rotate('+a+')" text-anchor="middle" y="-146">'+stops[i/12]+'</text>'
+}
+function pt(r,a){return [r*Math.cos(a),r*Math.sin(a)].join(' ')}
+function draw(){
+ ring.style.transform='rotate('+(-v*step)+'deg)'
+ let r=91*Math.pow(.713,v)+2,theta=-v*.115,arc=Math.PI*2/9
+ let cut='',parts=''
+ for(let i=0;i<9;i++){
+ let a=theta+i*arc,p=pt(r,a),q=pt(r,a+arc),s=pt(180,a-1.2+r*.005),t=pt(180,a+arc-1.2+r*.005)
+ cut+=(i?' L':'M')+p
+ parts+='<path fill="url(#metal)" stroke="#0b0c0e" stroke-width=".9" d="M'+p+' L'+q+' Q'+pt(115,a+arc-.47)+' '+t+' L'+s+' Q'+pt(115,a-.47)+' '+p+'Z"/>'
+ }
+ blades.innerHTML=parts;hole.setAttribute('d',cut+'Z')
+ let i=Math.round(v);number.textContent='ƒ / '+stops[i];lens.setAttribute('aria-valuenow',i);lens.setAttribute('aria-valuetext',number.textContent)
+ minus.disabled=i===0;plus.disabled=i===8
+}
+function animate(){
+ v+=motion?(target-v)*.28:target-v
+ if(Math.abs(target-v)<.002){v=target;raf=0}else raf=requestAnimationFrame(animate)
+ draw()
+}
+function set(n){target=Math.max(0,Math.min(8,n));if(!raf)raf=requestAnimationFrame(animate)}
+function angle(e){let b=lens.getBoundingClientRect();return Math.atan2(e.clientY-b.top-b.height/2,e.clientX-b.left-b.width/2)}
+lens.onpointerdown=e=>{lens.setPointerCapture(e.pointerId);start=angle(e)}
+lens.onpointermove=e=>{if(start==null)return;let a=angle(e),delta=a-start;set(target-Math.atan2(Math.sin(delta),Math.cos(delta))*180/Math.PI/step);start=a}
+lens.onlostpointercapture=()=>{start=null;set(Math.round(target))}
+minus.onclick=()=>set(Math.round(target)-1);plus.onclick=()=>set(Math.round(target)+1)
+lens.onkeydown=e=>{if(e.key.startsWith('Arrow')){e.preventDefault();set(target+(['ArrowRight','ArrowUp'].includes(e.key)?1:-1))}}
+lens.onwheel=e=>{e.preventDefault();set(Math.round(target)+Math.sign(e.deltaY))}
+draw()
+</script></html>
