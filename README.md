@@ -60,7 +60,7 @@ node --test tests/frames-api.test.mjs
 
 ## Room pull-back
 
-Desktop wheel gestures and vertical touch swipes step from full sky to an immersive room, then to the editorial note. The intermediate stop covers desktop displays and fits within 94% of each dimension on coarse pointers. Native scroll coordinates still drive the compositor ScrollTimeline, with a transform fallback. Explore returns to the top before opening.
+Desktop wheel gestures and vertical touch swipes step from full sky to an immersive room (1200 ms), then to the editorial note (900 ms). The same timings apply in reverse, scaled to the remaining distance. Scroll progress advances linearly because the scene tracks already ease the camera and text. Reduced motion jumps to each stop. The intermediate stop covers desktop displays and fits within 94% of each dimension on coarse pointers. Native scroll coordinates still drive the compositor ScrollTimeline, with a transform fallback. Explore returns to the top before opening.
 
 The original cloud footage is blended across its seam and interpolated to 60 fps in assets/cloud-drift.mp4. Playback eases from 1.36x to 0.34x over six visible seconds and loops without restarting the speed ramp. Hidden tabs pause. Reduced motion uses the poster. Decorative media is excluded from selection.
 
